@@ -332,3 +332,149 @@ const CART_SEED = [
   cartHotel('Tokyo 7 day', 'images/figma/trip-tokyo.jpg', 'images/figma/hotel-1.jpg', null, 'gray', true),
   cartFlight('Iceland', 'images/trips/reykjavik.jpg', 'JFK – KEF · Round trip', '$1,200', '02:22:45', 'red'),
 ];
+
+/* ───────── Travel dates ─────────
+   When a request names a place but no dates, Zoya answers with a date picker: a month of estimated prices,
+   a season switch, and a few things worth doing in that season. Prices are round-trip fares from New York
+   for trips and flights ('fares'), and nightly rates for stays ('stays'). All of it is made up but stable:
+   the same day always shows the same price. The prototype's "today" is Oct 12, 2026, so the calendar runs
+   from next month through the following fall. */
+const DP_FIRST = 2026 * 12 + 10, DP_LAST = 2027 * 12 + 10;   /* year * 12 + month: Nov 2026 to Nov 2027 */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const SEASONS = [
+  { id: 'spring', name: 'Spring', months: [2, 3, 4] },
+  { id: 'summer', name: 'Summer', months: [5, 6, 7] },
+  { id: 'fall', name: 'Fall', months: [8, 9, 10] },
+  { id: 'winter', name: 'Winter', months: [11, 0, 1] },
+];
+const seasonById = id => SEASONS.find(s => s.id === id);
+const seasonOf = mi => SEASONS.find(s => s.months.includes(mi % 12));
+/* The first month of the next full run of a season */
+const seasonStart = id => { let mi = DP_FIRST; while (mi % 12 !== seasonById(id).months[0]) mi++; return mi; };
+
+const DP_BASE = {
+  fares: { tokyo: 1180, kyoto: 1220, paris: 720, rome: 780, barcelona: 690, lisbon: 640, santorini: 980, reykjavik: 520 },
+  stays: { tokyo: 210, kyoto: 240, paris: 260, rome: 190, barcelona: 180, lisbon: 150, santorini: 320, reykjavik: 230 },
+};
+const DP_MONTH = [0.84, 0.82, 0.93, 1, 1.02, 1.16, 1.28, 1.25, 1, 0.95, 0.86, 1.06];   /* Jan to Dec */
+const DP_PEAK = { tokyo: { 2: 1.18, 3: 1.1 }, kyoto: { 3: 1.12, 10: 1.18 }, santorini: { 0: 0.8, 1: 0.8, 11: 0.82 }, reykjavik: { 1: 1.08, 11: 1.06 } };
+const DP_DOW = { fares: [1.07, 0.97, 0.92, 0.93, 0.99, 1.09, 1.03], stays: [0.96, 0.94, 0.94, 0.95, 0.98, 1.14, 1.16] };   /* Sun to Sat */
+
+const dayNum = (y, m, d) => Math.round(Date.UTC(y, m, d) / 864e5);
+const dayDate = n => new Date(n * 864e5);
+const dpNoise = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 1000) / 1000; };
+function dpPrice(cityId, mode, n) {
+  const dt = dayDate(n), m = dt.getUTCMonth(), d = dt.getUTCDate();
+  const holiday = (m === 11 && d >= 18) || (m === 0 && d <= 3) ? 1.22 : 1;
+  const v = DP_BASE[mode][cityId] * DP_MONTH[m] * ((DP_PEAK[cityId] || {})[m] || 1) * holiday * DP_DOW[mode][dt.getUTCDay()] * (0.94 + dpNoise(cityId + mode + n) * 0.12);
+  return mode === 'fares' ? Math.round(v / 5) * 5 : Math.round(v);
+}
+/* One month of prices. The cheapest third or so of the month is flagged low. `lead` is the number of
+   blank cells before the 1st in a Monday-first grid. */
+const _dpMonths = {};
+function dpMonth(cityId, mode, mi) {
+  const key = cityId + mode + mi;
+  if (_dpMonths[key]) return _dpMonths[key];
+  const y = Math.floor(mi / 12), m = mi % 12, first = dayNum(y, m, 1), len = dayNum(y, m + 1, 1) - first;
+  const days = Array.from({ length: len }, (_, i) => ({ n: first + i, d: i + 1, price: dpPrice(cityId, mode, first + i) }));
+  const sorted = days.map(x => x.price).sort((a, b) => a - b), cut = sorted[Math.floor(len * 0.3)];
+  days.forEach(x => { x.low = x.price <= cut; });
+  return (_dpMonths[key] = { mi, y, m, days, min: sorted[0], lead: (dayDate(first).getUTCDay() + 6) % 7 });
+}
+const dpDay = (cityId, mode, n) => { const dt = dayDate(n); return dpMonth(cityId, mode, dt.getUTCFullYear() * 12 + dt.getUTCMonth()).days[dt.getUTCDate() - 1]; };
+const dpNights = (start, end) => Array.from({ length: end - start }, (_, i) => start + i);
+/* Fares: one round trip, priced from the day out and the day back. Stays: the nights added up. */
+function dpCost(cityId, mode, start, end) {
+  if (mode === 'fares') return Math.round((dpDay(cityId, mode, start).price + dpDay(cityId, mode, end).price) / 10) * 5;
+  return dpNights(start, end).reduce((sum, n) => sum + dpDay(cityId, mode, n).price, 0);
+}
+function dpIsLow(cityId, mode, start, end) {
+  if (mode === 'fares') return dpDay(cityId, mode, start).low && dpDay(cityId, mode, end).low;
+  return dpNights(start, end).filter(n => dpDay(cityId, mode, n).low).length * 2 >= end - start;
+}
+const dpSeasonMin = (cityId, mode, seasonId) => Math.min(...[0, 1, 2].map(k => dpMonth(cityId, mode, seasonStart(seasonId) + k).min));
+/* Zoya's suggestion: the cheapest run of `nights` that sits inside one month of the season */
+function dpBest(cityId, mode, seasonId, nights) {
+  let best = null;
+  for (let k = 0; k < 3; k++) {
+    const mo = dpMonth(cityId, mode, seasonStart(seasonId) + k);
+    mo.days.forEach(x => {
+      if (x.d + nights > mo.days.length) return;
+      const cost = dpCost(cityId, mode, x.n, x.n + nights);
+      if (!best || cost < best.cost) best = { mi: mo.mi, start: x.n, end: x.n + nights, cost };
+    });
+  }
+  return best;
+}
+/* "May 12 – 19, 2027" for the picker; "May 12 - May 19" where it sits beside the older date lines */
+const dpMon = dt => MONTHS[dt.getUTCMonth()].slice(0, 3);
+function dpRange(a, b) {
+  const s = dayDate(a), e = dayDate(b), sy = s.getUTCFullYear(), ey = e.getUTCFullYear();
+  if (sy !== ey) return `${dpMon(s)} ${s.getUTCDate()}, ${sy} – ${dpMon(e)} ${e.getUTCDate()}, ${ey}`;
+  return `${dpMon(s)} ${s.getUTCDate()} – ${s.getUTCMonth() === e.getUTCMonth() ? '' : dpMon(e) + ' '}${e.getUTCDate()}, ${ey}`;
+}
+const dpOne = n => { const d = dayDate(n); return `${dpMon(d)} ${d.getUTCDate()}`; };
+const dpSpan = (a, b) => `${dpOne(a)} - ${dpOne(b)}`;
+
+/* Per city: the season Zoya suggests first, then a line about each season and three things to do in it */
+const SEASON_GUIDE = {
+  tokyo: { best: 'spring',
+    spring: ['Cherry blossoms peak from late March to early April. Mild days, busy weekends.', ['meiji', 'sensoji', 'omotesando']],
+    summer: ['Hot and humid, with fireworks and street festivals most weekends.', ['teamlab', 'akihabara', 'goldengai']],
+    fall: ['Clear, crisp days, and the maples turn from mid November.', ['meiji', 'ginza', 'tsukiji']],
+    winter: ['Cold, dry and quiet, with city illuminations and the best ramen weather.', ['ramenx', 'shibuya', 'ameyoko']] },
+  kyoto: { best: 'fall',
+    spring: ['Blossoms along the canals in early April, and the busiest weeks of the year.', ['arashiyama', 'gion', 'kinkakuji']],
+    summer: ['Hot and sticky, but July is Gion Matsuri, the city’s biggest festival.', ['gion', 'fushimi', 'arashiyama']],
+    fall: ['Temple gardens turn red in mid to late November. Book early.', ['kinkakuji', 'arashiyama', 'fushimi']],
+    winter: ['Quiet temples, lower rates, and now and then snow on the Golden Pavilion.', ['kinkakuji', 'fushimi', 'gion']] },
+  paris: { best: 'spring',
+    spring: ['Chestnut trees in bloom and café terraces open again. Pack a light jacket.', ['seine', 'montmartre', 'eiffel']],
+    summer: ['Long evenings and picnics by the river. Many small shops close in August.', ['seine', 'champs', 'marais']],
+    fall: ['Golden parks, new exhibitions, and thinner crowds after September.', ['louvre', 'stgermain', 'montmartre']],
+    winter: ['Christmas lights, short museum queues, and the lowest prices of the year.', ['louvre', 'champs', 'marais']] },
+  rome: { best: 'fall',
+    spring: ['Warm days and wisteria in bloom. Easter week is crowded.', ['trevi', 'colosseum', 'trastevere']],
+    summer: ['Very hot by midday. Start early and save the evenings for the piazzas.', ['trastevere', 'trevi', 'vatican']],
+    fall: ['Still warm, softer light, and far shorter lines at the big sights.', ['colosseum', 'vatican', 'trastevere']],
+    winter: ['Mild and calm. The Vatican Museums are at their quietest.', ['vatican', 'colosseum', 'trevi']] },
+  barcelona: { best: 'summer',
+    spring: ['Warm enough for the terraces, and Sant Jordi fills the streets with books and roses in April.', ['guell', 'sagrada', 'elborn']],
+    summer: ['Beach weather and late nights. The Gràcia street festival is in August.', ['barceloneta', 'elborn', 'guell']],
+    fall: ['The sea stays warm through October, and La Mercè takes over the city in late September.', ['barceloneta', 'sagrada', 'elborn']],
+    winter: ['Bright, mild days and no queues for Gaudí.', ['sagrada', 'guell', 'elborn']] },
+  lisbon: { best: 'spring',
+    spring: ['Jacaranda trees turn the streets purple in May. Warm and breezy.', ['alfama', 'pena', 'fado']],
+    summer: ['Hot and dry, with sardine festivals in June.', ['alfama', 'fado', 'pena']],
+    fall: ['Warm through October and noticeably quieter.', ['pena', 'alfama', 'fado']],
+    winter: ['Mild and sometimes rainy. Good for fado houses and long lunches.', ['fado', 'alfama', 'pena']] },
+  santorini: { best: 'summer',
+    spring: ['Wildflowers and open trails before the summer crowds arrive.', ['caldera', 'oia', 'vineyard']],
+    summer: ['Hot, dry and lively. Sunset in Oia needs a table booked ahead.', ['oia', 'redbeach', 'caldera']],
+    fall: ['The sea is at its warmest and the grape harvest is under way.', ['vineyard', 'redbeach', 'oia']],
+    winter: ['Very quiet. Many hotels and restaurants close, and prices drop sharply.', ['caldera', 'oia', 'vineyard']] },
+  reykjavik: { best: 'winter',
+    spring: ['Longer days, the last of the northern lights, and roads opening up.', ['gullfoss', 'bluelagoon', 'aurora']],
+    summer: ['Nearly 24 hours of daylight. The best time for road trips, not for auroras.', ['gullfoss', 'bluelagoon', 'aurora']],
+    fall: ['The northern lights are back from September, with fewer visitors.', ['aurora', 'gullfoss', 'bluelagoon']],
+    winter: ['The darkest months are peak aurora season. Bring warm layers.', ['aurora', 'bluelagoon', 'gullfoss']] },
+};
+/* Three places for the season, drawn in turn from each city in the request */
+function seasonPicks(cities, seasonId) {
+  const lists = cities.map(c => SEASON_GUIDE[c][seasonId][1].map(placeById)), out = [];
+  for (let i = 0; i < 3; i++) lists.forEach(l => { if (out.length < 3 && l[i] && !out.includes(l[i])) out.push(l[i]); });
+  return out;
+}
+
+/* Zoya's reply to a request with no dates. mode: 'fares' | 'stays'. then: what she shows once the dates
+   are set ('trips' | 'flights' | 'hotels'). season: one the request named, if any. */
+function datesMsg({ cities, mode, then, nights = 7, season }) {
+  const s = seasonById(season || SEASON_GUIDE[cities[0]].best), pick = dpBest(cities[0], mode, s.id, nights);
+  const span = nights === 7 ? 'a week' : `${nights} night${nights === 1 ? '' : 's'}`;
+  const lead = season ? `Here’s how ${s.name.toLowerCase()} looks.` : `${s.name} is a great time to go.`;
+  return {
+    from: 'zoya',
+    text: `${lead} I’ve picked ${span} with lower ${mode === 'fares' ? 'fares' : 'rates'} — you can adjust your dates below.`,
+    dates: { cities, mode, then, mi: pick.mi, start: pick.start, end: pick.end, done: false },
+  };
+}
