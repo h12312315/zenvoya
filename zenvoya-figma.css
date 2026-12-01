@@ -587,11 +587,12 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-cal { display: flex; flex-direction: column; gap: 4px; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .dp-dow span { padding: 4px 0; text-align: center; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--z-muted); }
-/* A day: the date, then F (round-trip fare) and S (a night's stay, as a range) */
+/* A day: the date, then the round-trip fare (plane) and what a night's stay starts from (bed) */
 .dp-day { height: 62px; min-width: 0; border-radius: var(--z-r-10); display: flex; flex-direction: column; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .dp-day b { margin-bottom: 1px; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--z-ink); }
 .dp-day span { font-size: 12px; line-height: 15px; color: var(--z-muted); white-space: nowrap; }
-.dp-day span i, .dp-legend b { margin-right: 3px; font-style: normal; font-weight: 600; }
+.dp-day .ms, .dp-season .ms, .dp-legend .ms { margin-right: 2px; font-size: 12px; line-height: inherit; color: inherit; vertical-align: -2px; }
+.dp .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dp-day span.low { font-weight: 600; color: var(--z-green-deep); }
 .dp-day:hover { background: var(--z-purple-50); }
 .dp-day.in { background: var(--z-purple-100); }
@@ -600,7 +601,6 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-day.sel b, .dp-day.sel span { font-weight: 600; color: var(--z-white); }
 .dp-legend { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
 .dp-legend > span:last-child { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
-.dp-legend b { margin-right: 0; color: var(--z-ink); }
 .dp-low { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--z-green-deep); }
 .dp-low i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .dp-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding-top: 16px; border-top: 1px solid var(--z-line); }
