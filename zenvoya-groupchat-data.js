@@ -273,7 +273,6 @@ function buildItinerary(city, nDays, tier = 'standard') {
   }
   return days;
 }
-const dateRange = n => `Oct 3 - Oct ${3 + n - 1}`;
 
 /* ───────── Place detail (location drawer) ───────── */
 function placeDetail(p) {
@@ -406,13 +405,22 @@ function dpBest(cityId, mode, seasonId, nights) {
   }
   return best;
 }
-/* "May 12 – 19, 2027" for the picker; "May 12 - May 19" where it sits beside the older date lines */
+/* A night's stay is shown as a range, in tens: the estimate up to about a quarter more */
+const dpStayRange = p => [Math.floor(p / 10) * 10, Math.ceil(p * 1.25 / 10) * 10];
+/* What the dates cost one person: the round-trip fare plus the stay, low to high, in tens */
+function dpEstimate(cityId, start, end) {
+  const fare = dpCost(cityId, 'fares', start, end);
+  const [lo, hi] = dpNights(start, end).reduce(([a, b], n) => { const [l, h] = dpStayRange(dpDay(cityId, 'stays', n).price); return [a + l, b + h]; }, [0, 0]);
+  return { fare, stay: [lo, hi], total: [Math.round((fare + lo) / 10) * 10, Math.round((fare + hi) / 10) * 10] };
+}
+/* "May 12 – 19, 2027" for the picker, "May 12 – 19" where space is tight, "May 12 - May 19" beside the older date lines */
 const dpMon = dt => MONTHS[dt.getUTCMonth()].slice(0, 3);
 function dpRange(a, b) {
   const s = dayDate(a), e = dayDate(b), sy = s.getUTCFullYear(), ey = e.getUTCFullYear();
   if (sy !== ey) return `${dpMon(s)} ${s.getUTCDate()}, ${sy} – ${dpMon(e)} ${e.getUTCDate()}, ${ey}`;
   return `${dpMon(s)} ${s.getUTCDate()} – ${s.getUTCMonth() === e.getUTCMonth() ? '' : dpMon(e) + ' '}${e.getUTCDate()}, ${ey}`;
 }
+const dpShort = (a, b) => dpRange(a, b).replace(/, \d{4}/g, '');
 const dpOne = n => { const d = dayDate(n); return `${dpMon(d)} ${d.getUTCDate()}`; };
 const dpSpan = (a, b) => `${dpOne(a)} - ${dpOne(b)}`;
 

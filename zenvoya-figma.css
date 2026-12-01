@@ -506,6 +506,9 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .sel + .sel { border-left: 1px solid var(--z-line); }
 .sel .ms { font-size: 16px; color: var(--z-black); }
 .sel:hover { background: rgba(0, 0, 0, 0.02); }
+/* The trip's price estimate sits in the same row but is a readout, not a control */
+.sel.est, .sel.est:hover { background: none; cursor: default; }
+.sel.est small { font-size: 12px; font-weight: 400; color: var(--z-muted); }
 .tabs { display: flex; gap: 12px; border-bottom: 1px solid var(--z-line); }
 .tab { padding: 12px 8px 10px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--z-ink); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tab.active { font-weight: 700; color: var(--z-purple); border-bottom-color: var(--z-purple); }
@@ -564,7 +567,7 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 
 /* Date picker: Zoya's reply to a request with no dates (Figma 1083:4273) */
 .dp-wrap { gap: 16px; }
-.dp { display: flex; flex-direction: column; gap: 16px; padding: 24px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
+.dp { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; padding: 24px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
 .dp-head h3 { font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--z-ink); }
 .dp-head p { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--z-muted); }
 .dp-seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--z-line); }
@@ -584,16 +587,20 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-cal { display: flex; flex-direction: column; gap: 4px; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .dp-dow span { padding: 4px 0; text-align: center; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--z-muted); }
-.dp-day { height: 52px; min-width: 0; border-radius: var(--z-r-10); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-variant-numeric: tabular-nums; }
-.dp-day b { font-size: 14px; font-weight: 500; line-height: 18px; color: var(--z-ink); }
-.dp-day span { font-size: 12px; line-height: 16px; color: var(--z-muted); }
-.dp-day.low span { font-weight: 600; color: var(--z-green-deep); }
+/* A day: the date, then F (round-trip fare) and S (a night's stay, as a range) */
+.dp-day { height: 62px; min-width: 0; border-radius: var(--z-r-10); display: flex; flex-direction: column; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.dp-day b { margin-bottom: 1px; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--z-ink); }
+.dp-day span { font-size: 12px; line-height: 15px; color: var(--z-muted); white-space: nowrap; }
+.dp-day span i, .dp-legend b { margin-right: 3px; font-style: normal; font-weight: 600; }
+.dp-day span.low { font-weight: 600; color: var(--z-green-deep); }
 .dp-day:hover { background: var(--z-purple-50); }
 .dp-day.in { background: var(--z-purple-100); }
 .dp-day.in b { font-weight: 600; }
 .dp-day.sel { background: var(--z-purple); }
 .dp-day.sel b, .dp-day.sel span { font-weight: 600; color: var(--z-white); }
 .dp-legend { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
+.dp-legend > span:last-child { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
+.dp-legend b { margin-right: 0; color: var(--z-ink); }
 .dp-low { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--z-green-deep); }
 .dp-low i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .dp-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding-top: 16px; border-top: 1px solid var(--z-line); }
@@ -612,6 +619,17 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-done > .ms { font-size: 20px; color: var(--z-purple); }
 .dp-done > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dp-done b { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
+/* In a narrow chat column the prices drop a size so both lines still fit a day */
+@container (max-width: 400px) {
+  .dp-day span, .dp-season span { font-size: 11px; }
+  .dp-day b { font-size: 13px; }
+  .dp-grid { gap: 1px; }
+}
+/* The same picker in a modal, opened from the trip's date button */
+.date-modal { position: relative; width: min(660px, 100%); max-height: 100%; overflow-y: auto; background: var(--z-white); border-radius: var(--z-r-20); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
+.date-modal .dp { border: 0; border-radius: 0; }
+.date-modal .dp-head { padding-right: 44px; }
+.dm-close { position: absolute; right: 12px; top: 12px; }
 .dp-done span:not(.ms) { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
 .loc-card .ph { width: 100%; height: 104.5px; border-radius: var(--z-r-12); }
 .loc-card b { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
@@ -787,18 +805,6 @@ button.hotel-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .pop-item .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 /* Custom number field at the bottom of the days and budget lists */
-.pop-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 10px 8px 4px; border-top: 1px solid var(--z-line); }
-.pop-custom label { flex-basis: 100%; font-size: 12px; font-weight: 500; color: var(--z-muted); }
-.pop-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--z-line); border-radius: var(--z-r-8); font-size: 14px; color: var(--z-muted); background: var(--z-white); }
-.pop-field:focus-within { border-color: var(--z-purple); box-shadow: 0 0 0 3px var(--z-purple-50); }
-.pop-field input { flex: 1; min-width: 0; width: 56px; border: 0; outline: 0; background: none; font: inherit; color: var(--z-ink); -moz-appearance: textfield; }
-.pop-field input::-webkit-outer-spin-button, .pop-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.pop-field input::placeholder { color: rgba(0, 0, 0, 0.3); }
-.pop-field span { flex: none; white-space: nowrap; }
-.pop-field:has(input[aria-invalid=true]) { border-color: var(--z-red); }
-.pop-set { flex: none; height: 32px; padding: 0 12px; border-radius: var(--z-r-8); background: var(--z-purple); color: var(--z-white); font-size: 14px; font-weight: 500; }
-.pop-set:hover { filter: brightness(1.1); }
-.pop-err { flex-basis: 100%; font-size: 12px; color: var(--z-red); }
 .pop-item .grow small { font-size: 12px; color: var(--z-muted); }
 .pop .btn { margin: 6px 4px 4px; }
 

@@ -41,7 +41,7 @@ function makeChat(name, members = []) {
   return { id: 'chat' + (++_uid), name, named: !!name, members: [...members], messages: [{ from: 'zoya', text: GREETING }], trips: [], tripState: {}, panel: null };
 }
 
-const state = { page: 'home', chats: [], activeChatId: null, listCollapsed: false, cartOpen: false, cart: CART_SEED.map(i => ({ ...i })), pop: null, popRect: null, friend: null, gallery: null, spot: null, tripReturn: { page: 'home', chatId: null, panel: null }, attach: { home: [], chat: [] }, pickFor: 'chat' };
+const state = { page: 'home', chats: [], activeChatId: null, listCollapsed: false, cartOpen: false, cart: CART_SEED.map(i => ({ ...i })), pop: null, popRect: null, friend: null, gallery: null, spot: null, dateModal: null, tripReturn: { page: 'home', chatId: null, panel: null }, attach: { home: [], chat: [] }, pickFor: 'chat' };
 
 (function seed() {
   const japan = makeChat('Japan trip');
@@ -101,6 +101,7 @@ const chatById = id => state.chats.find(c => c.id === id);
 function tripOf(chat, cityId) {
   return chat.tripState[cityId] || (chat.tripState[cityId] = {
     cityId, members: [...chat.members], days: CITIES[cityId].days, budget: 5000,
+    start: dpBest(cityId, 'fares', SEASON_GUIDE[cityId].best, CITIES[cityId].days - 1).start,   /* Zoya's lower-fare pick, until the dates are changed */
     itin: planItinerary(CITIES[cityId], CITIES[cityId].days, 5000), open: allOpen(CITIES[cityId].days), filter: 'all',
     saved: new Set(CITIES[cityId].places.filter(p => !p.extra).map(p => p.id)),
   });
@@ -418,37 +419,33 @@ function msgHTML(m, i, chat) {
   return text;
 }
 
-/* The date picker Zoya sends when a request names a place but no dates: season switch, a month of
-   estimated prices, the chosen range, and a few things to do in that season. Once the dates are used it
-   folds down to one line. */
+/* The date picker: season switch, a month of estimated prices, and the chosen range. Zoya sends it in the
+   chat when a request names a place but no dates, and the trip's date button opens the same picker in a modal. */
 const DP_COPY = {
-  fares: { sub: 'Pick a season, then choose your departure and return.', low: 'Lower fares', legend: 'Estimated round-trip prices · USD / person', lowDates: 'Lower-fare dates', cost: c => `About ${money(c)} round trip`, next: 'Choose your return date', dayLow: 'lower fare' },
-  stays: { sub: 'Pick a season, then choose your check-in and check-out.', low: 'Lower rates', legend: 'Estimated nightly rates · USD / room', lowDates: 'Lower-rate dates', cost: c => `About ${money(c)} total`, next: 'Choose your check-out date', dayLow: 'lower rate' },
+  fares: { sub: 'Pick a season, then choose your departure and return.', lowDates: 'Lower-fare dates', next: 'Choose your return date' },
+  stays: { sub: 'Pick a season, then choose your check-in and check-out.', lowDates: 'Lower-rate dates', next: 'Choose your check-out date' },
 };
-function datesHTML(m, i, chat, text) {
-  const dp = m.dates, city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${i}"`;
+/* The picker itself. Every day shows both prices: F, the round-trip fare, and S, what a night's stay starts
+   from, in tens ("$210~"). The footer and the trip's estimate give the stay as a full range.
+   dp.mode ('fares' | 'stays') only decides the wording and which price the season tabs and the lower-price
+   note go by. key: the chat message index, or 'trip' for the trip's date modal. */
+function pickerHTML(dp, key) {
+  const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`;
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : 0;
-  const where = dp.cities.length > 2 ? '' : dp.cities.map(id => CITIES[id].name).join(' and ');
-  if (dp.done) {
-    return `<div class="flights dp-wrap" data-dp="${i}">${text}
-      <div class="dp-done">${ic('calendar_today')}<div><b>${dpRange(dp.start, dp.end)}</b><span>${plural(nights, 'night')}${where ? `<i class="dot s3"></i>${where}` : ''}</span></div><button class="btn outline" data-act="dp-edit" ${at}>Change dates</button></div>
-    </div>`;
-  }
-  const mo = dpMonth(city, dp.mode, dp.mi), season = seasonOf(dp.mi), title = `${MONTHS[mo.m]} ${mo.y}`;
-  const dayHTML = x => {
+  const mo = dpMonth(city, 'fares', dp.mi), stays = dpMonth(city, 'stays', dp.mi).days, season = seasonOf(dp.mi), title = `${MONTHS[mo.m]} ${mo.y}`;
+  const dayHTML = (x, k) => {
+    const st = stays[k], [lo] = dpStayRange(st.price);
     const edge = x.n === dp.start ? 'sel start' : x.n === dp.end ? 'sel end' : ranged && x.n > dp.start && x.n < dp.end ? 'in' : '';
-    const say = `${dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}, ${money(x.price)}${x.low ? ', ' + copy.dayLow : ''}`;
-    return `<button class="dp-day ${x.low ? 'low' : ''} ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b><span>${money(x.price)}</span></button>`;
+    const say = `${dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}, flights ${money(x.price)}${x.low ? ', lower fare' : ''}, stays from ${money(lo)} a night${st.low ? ', lower rate' : ''}`;
+    return `<button class="dp-day ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b><span class="${x.low ? 'low' : ''}"><i>F</i>${money(x.price)}</span><span class="${st.low ? 'low' : ''}"><i>S</i>${money(lo)}~</span></button>`;
   };
-  const low = ranged && dpIsLow(city, dp.mode, dp.start, dp.end);
+  const low = ranged && dpIsLow(city, dp.mode, dp.start, dp.end), est = ranged && dpEstimate(city, dp.start, dp.end);
   const sum = ranged
-    ? `<b>${dpRange(dp.start, dp.end)}</b><span>${plural(nights, 'night')}<i class="dot s3"></i>${copy.cost(dpCost(city, dp.mode, dp.start, dp.end))}${low ? `<i class="dot s3"></i><em>${copy.lowDates}</em>` : ''}</span>`
+    ? `<b>${dpRange(dp.start, dp.end)}</b><span>${plural(nights, 'night')}<i class="dot s3"></i>Flights ${money(est.fare)}<i class="dot s3"></i>Stays ${range(est.stay)}${low ? `<i class="dot s3"></i><em>${copy.lowDates}</em>` : ''}</span>`
     : `<b>${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</b><span>${copy.next}</span>`;
-  const guide = dp.cities.map(id => SEASON_GUIDE[id][season.id][0])[0];
-  return `<div class="flights dp-wrap" data-dp="${i}">${text}
-    <section class="dp" aria-label="Find your travel dates">
-      <header class="dp-head"><h3>Find your travel dates</h3><p>${copy.sub}</p></header>
-      <div class="dp-seasons" role="group" aria-label="Season">${SEASONS.map(s => `<button class="dp-season ${s === season ? 'active' : ''}" data-act="dp-season" ${at} data-season="${s.id}" aria-pressed="${s === season}"><b>${s.name}</b><span>from ${money(dpSeasonMin(city, dp.mode, s.id))}</span></button>`).join('')}</div>
+  return `<section class="dp" aria-labelledby="dpTitle${key}">
+      <header class="dp-head"><h3 id="dpTitle${key}">Find your travel dates</h3><p>${copy.sub}</p></header>
+      <div class="dp-seasons" role="group" aria-label="Season">${SEASONS.map(s => `<button class="dp-season ${s === season ? 'active' : ''}" data-act="dp-season" ${at} data-season="${s.id}" aria-pressed="${s === season}"><b>${s.name}</b><span>${dp.mode === 'fares' ? 'F' : 'S'} from ${money(dp.mode === 'fares' ? dpSeasonMin(city, 'fares', s.id) : dpStayRange(dpSeasonMin(city, 'stays', s.id))[0])}</span></button>`).join('')}</div>
       <div class="dp-month">
         <b>${title}</b>
         <span class="dp-nav">
@@ -460,32 +457,79 @@ function datesHTML(m, i, chat, text) {
         <div class="dp-grid dp-dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div>
         <div class="dp-grid" role="group" aria-label="${title}">${'<span></span>'.repeat(mo.lead)}${mo.days.map(dayHTML).join('')}</div>
       </div>
-      <div class="dp-legend"><span class="dp-low"><i></i>${copy.low}</span><span>${copy.legend}</span></div>
+      <div class="dp-legend"><span class="dp-low"><i></i>Lower prices</span><span><b>F</b> round-trip flight / person<i class="dot s3"></i><b>S</b> stays from / night<i class="dot s3"></i>USD, estimated</span></div>
       <footer class="dp-foot">
         <div class="dp-sum">${sum}</div>
         <button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>Use these dates</button>
       </footer>
-    </section>
+    </section>`;
+}
+/* In the chat: Zoya's line, the picker, and a few things to do that season. Once the dates are used it
+   folds down to one line. */
+function datesHTML(m, i, chat, text) {
+  const dp = m.dates, season = seasonOf(dp.mi);
+  const where = dp.cities.length > 2 ? '' : dp.cities.map(id => CITIES[id].name).join(' and ');
+  if (dp.done) {
+    return `<div class="flights dp-wrap" data-dp="${i}">${text}
+      <div class="dp-done">${ic('calendar_today')}<div><b>${dpRange(dp.start, dp.end)}</b><span>${plural(dp.end - dp.start, 'night')}${where ? `<i class="dot s3"></i>${where}` : ''}</span></div><button class="btn outline" data-act="dp-edit" data-msg="${i}">Change dates</button></div>
+    </div>`;
+  }
+  const guide = SEASON_GUIDE[dp.cities[0]][season.id][0];
+  return `<div class="flights dp-wrap" data-dp="${i}">${text}
+    ${pickerHTML(dp, i)}
     <div class="dp-high">
       <div class="dp-high-head"><b>${season.name}${where ? ' in ' + where : ' highlights'}</b><span>${guide}</span></div>
       <div class="loc-grid chat-spots">${seasonPicks(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
     </div>
   </div>`;
 }
+/* key is a chat message index, or 'trip' for the picker in the trip's date modal */
+const dpOf = key => (key === 'trip' ? state.dateModal.dp : activeChat().messages[+key].dates);
+const dpRoot = key => $(key === 'trip' ? '#dateModal' : `[data-dp="${key}"]`);
 /* Redraw one picker in place, so the rest of the chat (and its scroll position) stays put */
-function renderDates(i, focus) {
-  const chat = activeChat(), el = $(`[data-dp="${i}"]`);
-  if (!el) return;
-  el.outerHTML = msgHTML(chat.messages[i], i, chat);
-  const f = focus && $(`[data-dp="${i}"] ${focus}`);
+function renderDates(key, focus) {
+  if (key === 'trip') renderDateModal();
+  else { const chat = activeChat(), el = dpRoot(key); if (el) el.outerHTML = msgHTML(chat.messages[+key], +key, chat); }
+  const f = focus && dpRoot(key).querySelector(focus);
   if (f) f.focus();
+}
+/* The trip's dates, changed from its date button: the same picker in a modal, priced by fares */
+function openDateModal(from) {
+  const t = tripOf(activeChat(), panelOf().cityId), d = dayDate(t.start);
+  state.dateModal = { from, dp: { cities: [t.cityId], mode: 'fares', mi: Math.max(DP_FIRST, Math.min(DP_LAST, d.getUTCFullYear() * 12 + d.getUTCMonth())), start: t.start, end: tripEnd(t) } };
+  closePop();
+  renderDateModal();
+  $('#dateModal .dp-day.start, #dateModal .dm-close').focus();
+}
+function renderDateModal() {
+  const el = $('#dateModal'), m = state.dateModal;
+  el.classList.toggle('open', !!m);
+  el.innerHTML = m ? `<div class="date-modal" role="dialog" aria-modal="true" aria-labelledby="dpTitletrip">${pickerHTML(m.dp, 'trip')}<button class="round-btn dm-close" data-act="date-close" aria-label="Close">${ic('close')}</button></div>` : '';
+}
+function closeDateModal() {
+  if (!state.dateModal) return;
+  state.dateModal = null;
+  renderDateModal();
+  const back = $('[data-act="trip-dates"]');
+  if (back) back.focus();
+}
+/* Use these dates, on a trip: the length follows the range, and the itinerary is planned again if it changed */
+function setTripDates(dp) {
+  const chat = activeChat(), t = tripOf(chat, panelOf().cityId), city = CITIES[t.cityId], days = Math.min(30, dp.end - dp.start + 1);
+  const same = t.start === dp.start && t.days === days;
+  closeDateModal();
+  if (same) return;
+  t.start = dp.start;
+  if (t.days !== days) { t.days = days; t.itin = planItinerary(city, days, t.budget); t.open = allOpen(days); t.filter = 'all'; }
+  if (state.page === 'chat') renderChatCol();   /* the trip's card in the chat shows its length */
+  loadSheet(`Updating ${city.name} to ${dpShort(t.start, tripEnd(t))}`);
 }
 /* What Zoya shows once the dates are set: the answer to the original request, now with dates */
 function datesFollowUp(chat, dp) {
   const city = CITIES[dp.cities[0]], span = dpSpan(dp.start, dp.end);
   if (dp.then === 'flights') return { text: `Here are flights from New York to ${city.name} for ${span}:`, flights: { dest: city.id, dates: span } };
   if (dp.then === 'hotels') return { text: `Here are some stays in ${city.name} for ${span}:`, hotels: { dest: city.id, dates: span } };
-  const days = Math.min(CUSTOM.days.max, dp.end - dp.start + 1);
+  const days = Math.min(30, dp.end - dp.start + 1);
   dp.cities.forEach(id => {
     if (!chat.trips.includes(id)) chat.trips.push(id);
     const t = tripOf(chat, id);
@@ -494,8 +538,11 @@ function datesFollowUp(chat, dp) {
   });
   return { text: `${span} it is. Here are some ideas that you might like:`, cards: dp.cities };
 }
-/* A trip planned from the date picker keeps its start date; older trips keep the sample dates */
-const tripDates = trip => (trip.start != null ? dpSpan(trip.start, trip.start + trip.days - 1) : dateRange(trip.days));
+const tripEnd = trip => trip.start + trip.days - 1;
+const tripDates = trip => dpSpan(trip.start, tripEnd(trip));
+/* "$2,560~2,910": flights and stay for one person on the trip's dates */
+const range = ([lo, hi]) => `${money(lo)}~${hi.toLocaleString('en-US')}`;
+const tripEstimate = trip => range(dpEstimate(trip.cityId, trip.start, tripEnd(trip)).total);
 
 function renderChatCol() {
   const col = $('#chatcol'), chat = activeChat();
@@ -737,7 +784,7 @@ function renderSheet() {
   renderMapDays(chat, p);
 }
 
-/* Drawer loading state for preset day/budget picks: Zoya's avatar pulses inside a ring that fills
+/* Drawer loading state while a trip is planned again (new dates): Zoya's avatar pulses inside a ring that fills
    over LOAD_MS, then the drawer redraws with the new plan. A negative delay keeps the ring in step
    if the drawer redraws mid-load. */
 const LOAD_MS = 1400;
@@ -832,8 +879,8 @@ function tripSheetHTML(chat, p) {
           <p class="t16 muted">${city.tags}</p>
         </div>
         <div class="sel-row">
-          <button class="sel" data-act="pop" data-pop="days">${ic('calendar_today')}<span>${trip.days} day</span>${ic('arrow_drop_down')}</button>
-          <button class="sel" data-act="pop" data-pop="budget" title="${budgetLabel(trip.budget)}"><span>Up to ${money(trip.budget)}</span>${ic('arrow_drop_down')}</button>
+          <button class="sel" data-act="trip-dates" aria-haspopup="dialog" aria-label="Trip dates, ${dpRange(trip.start, tripEnd(trip))}. Change dates">${ic('calendar_today')}<span>${dpShort(trip.start, tripEnd(trip))}</span>${ic('arrow_drop_down')}</button>
+          <div class="sel est" title="Estimated flights and stay per person for these dates"><span>${tripEstimate(trip)}</span><small>/ person</small></div>
           <button class="sel" data-act="pop" data-pop="trip-people" aria-label="People on this trip">${ic('person')}<span>${1 + trip.members.length}</span><span class="av-stack">${faces.map(f => avatarHTML(f, 20)).join('')}</span>${ic('arrow_drop_down')}</button>
         </div>
       </div>
@@ -906,7 +953,7 @@ const TAB_BODY = {
     return `<div class="itin">
       <div class="itin-head">
         <div class="sec-title">${ic('calendar_today')}${tripDates(trip)}</div>
-        <p class="itin-note">Planned for ${budgetLabel(trip.budget).toLowerCase()}${{ save: ', with free sights and cheaper meals', splurge: ', with guided experiences added', standard: '' }[budgetTier(trip.budget)]}</p>
+        <p class="itin-note">About ${tripEstimate(trip)} per person for flights and stay on these dates</p>
       </div>
       <div class="day-chips no-bar">
         <button class="day-chip ${f === 'all' ? 'active' : ''}" data-act="day-filter" data-day="all">All</button>
@@ -920,7 +967,7 @@ const TAB_BODY = {
     if (trip.bookedFlights && trip.bookedFlights.length) {
       return `<div class="sec">
         ${bookNoteHTML(true, 'You’ve booked your flights.')}
-        <div class="route-line"><span>NYC → ${city.name}</span><i class="dot"></i><span>Sep 12 - Sep 26</span></div>
+        <div class="route-line"><span>NYC → ${city.name}</span><i class="dot"></i><span>${tripDates(trip)}</span></div>
         ${trip.bookedFlights.map(i => flightItemHTML({ ...FLIGHTS[i], labels: ['Booked'] }, city, { note: `${esc(names(['me', ...trip.members]))}<i class="dot s3"></i>Confirmation ZNV-48213` })).join('')}
       </div>`;
     }
@@ -1168,33 +1215,7 @@ const PAGES = {
 };
 
 /* ───────── Popover ───────── */
-const DAY_OPTIONS = [4, 5, 7, 10];
-const BUDGET_OPTIONS = [3000, 4000, 5000, 7000];
-/* Limits for the custom number field at the bottom of each list */
-const CUSTOM = {
-  days: { min: 1, max: 30, unit: 'days', hint: 'Enter 1 to 30 days' },
-  budget: { min: 100, max: 100000, unit: 'per person', hint: 'Enter $100 to $100,000' },
-};
 const money = n => '$' + n.toLocaleString('en-US');
-const budgetLabel = n => `Up to ${money(n)} per person`;
-
-/* Preset options, plus the current value when it was typed in, so it shows as selected */
-const optionsWith = (list, cur) => (list.includes(cur) ? list : [...list, cur].sort((a, b) => a - b));
-
-function customFieldHTML(type) {
-  const c = CUSTOM[type];
-  return `<form class="pop-custom" data-form="custom" data-type="${type}" novalidate>
-      <label for="customNum">Custom</label>
-      <div class="pop-field">
-        ${type === 'budget' ? '<span>$</span>' : ''}
-        <input id="customNum" type="number" inputmode="numeric" min="${c.min}" max="${c.max}" step="1"
-          placeholder="${type === 'budget' ? '6,000' : '12'}" aria-describedby="customHint">
-        <span>${c.unit}</span>
-      </div>
-      <button class="pop-set" type="submit">Save</button>
-      <p class="pop-err" id="customHint" hidden>${c.hint}</p>
-    </form>`;
-}
 
 function openPop(type, anchor) {
   const chat = activeChat();
@@ -1216,12 +1237,6 @@ function renderPop() {
     html = `<h4>Trips in this chat</h4>${chat.trips.map(id => { const c = CITIES[id]; return `<button class="pop-item" data-act="open-trip" data-city="${id}" data-chat="${chat.id}">${ph(c.img)}<span class="grow">${c.name}<small>${c.flag} ${c.country} · ${chat.tripState[id] ? chat.tripState[id].days : c.days} day</small></span></button>`; }).join('')}`;
   } else if (p.type === 'more') {
     html = `<button class="pop-item" data-act="pop" data-pop="chat-people">${ic('add')}Add people</button><button class="pop-item danger" data-act="delete-chat">${ic('delete')}Delete chat</button>`;
-  } else if (p.type === 'days') {
-    html = optionsWith(DAY_OPTIONS, trip.days).map(n => `<button class="pop-item ${trip.days === n ? 'active' : ''}" data-act="set-days" data-n="${n}">${n} day</button>`).join('')
-      + customFieldHTML('days');
-  } else if (p.type === 'budget') {
-    html = optionsWith(BUDGET_OPTIONS, trip.budget).map(b => `<button class="pop-item ${trip.budget === b ? 'active' : ''}" data-act="set-budget" data-b="${b}">${budgetLabel(b)}</button>`).join('')
-      + customFieldHTML('budget');
   } else {
     const forTrip = p.type === 'trip-people';
     html = `<h4>${forTrip ? `Add people to ${CITIES[trip.cityId].name} ${trip.days} days` : 'Add people to this chat'}</h4>
@@ -1331,14 +1346,6 @@ function planItinerary(city, n, budget) {
   })));
   return days;
 }
-const budgetChanges = itin => itin.flatMap(d => d.slots.flatMap(s => s.acts)).filter(a => a.tag).length;
-function budgetSummary(trip) {
-  const n = budgetChanges(trip.itin), tier = budgetTier(trip.budget);
-  if (tier === 'standard') return 'The itinerary is back to the standard plan';
-  if (!n) return 'No cheaper swaps found, so the itinerary stays the same';
-  return tier === 'save' ? `${plural(n, 'activity', 'activities')} swapped for cheaper picks` : `${plural(n, 'guided experience')} added`;
-}
-
 /* Saving a place adds it to "Saved to this trip" and to the itinerary (evening of day 2), as Add to trip does.
    Unsaving takes it out of both; activities the itinerary planned for that place on its own stay. */
 function savePlace(trip, id) {
@@ -1408,35 +1415,6 @@ function closeSpotModal() {
   if (back) back.focus();
 }
 
-/* A preset from the list updates the trip in place; a custom value is sent to Zoya as a chat prompt. */
-function setDays(n, custom) {
-  const chat = activeChat(), t = tripOf(chat, chat.panel.cityId), city = CITIES[t.cityId];
-  closePop();
-  if (n === t.days) return;
-  t.days = n; t.itin = planItinerary(city, n, t.budget); t.open = allOpen(n); t.filter = 'all';
-  if (custom) return send(`Change ${city.name} to ${n} days`, { text: `Done. ${city.name} is now ${n} days, ${tripDates(t)}. I’ve updated the itinerary to match.` });
-  loadSheet(`Updating ${city.name} to ${n} days`);
-}
-function setBudget(n, custom) {
-  const chat = activeChat(), t = tripOf(chat, chat.panel.cityId), city = CITIES[t.cityId];
-  closePop();
-  if (n === t.budget) return;
-  t.budget = n; t.itin = planItinerary(city, t.days, n); t.open = allOpen(t.days); t.filter = 'all';
-  const summary = budgetSummary(t);
-  if (custom) return send(`Set the ${city.name} budget to ${budgetLabel(n).toLowerCase()}`, { text: `Got it. I’ve planned ${city.name} for ${budgetLabel(n).toLowerCase()}. ${summary}, and I’ll flag anything that goes over.` });
-  loadSheet(`Planning ${city.name} for ${budgetLabel(n).toLowerCase()}`);
-}
-
-/* The custom number field in the days and budget lists */
-function submitCustom(form) {
-  const type = form.dataset.type, c = CUSTOM[type], input = form.querySelector('input'), err = form.querySelector('.pop-err');
-  const n = Math.round(Number(input.value));
-  const ok = input.value.trim() !== '' && n >= c.min && n <= c.max;
-  err.hidden = ok;
-  input.setAttribute('aria-invalid', String(!ok));
-  if (!ok) { input.focus(); return; }
-  type === 'days' ? setDays(n, true) : setBudget(n, true);
-}
 const ACTIONS = {
   nav: d => go(d.page),
   'new-chat': () => { state.activeChatId = null; go('chat'); const i = $('#chatInput'); if (i) i.focus(); },
@@ -1486,32 +1464,35 @@ const ACTIONS = {
   /* Date picker. Each handler changes the message's dates and redraws just that picker. */
   /* A season opens on Zoya's lower-price pick for it, keeping the length of the current range */
   'dp-season': d => {
-    const dp = activeChat().messages[+d.msg].dates;
+    const dp = dpOf(d.msg);
     const best = dpBest(dp.cities[0], dp.mode, d.season, dp.end != null ? Math.min(21, dp.end - dp.start) : 7);
     dp.mi = best.mi; dp.start = best.start; dp.end = best.end;
-    renderDates(+d.msg, '.dp-season.active');
+    renderDates(d.msg, '.dp-season.active');
   },
   'dp-month': d => {
-    const dp = activeChat().messages[+d.msg].dates;
+    const dp = dpOf(d.msg);
     dp.mi = Math.max(DP_FIRST, Math.min(DP_LAST, dp.mi + +d.d));
-    renderDates(+d.msg);
-    const nav = $(`[data-dp="${d.msg}"] .dp-nav`);   /* keep focus on the arrow, or its neighbour at either end */
+    renderDates(d.msg);
+    const nav = dpRoot(d.msg).querySelector('.dp-nav');   /* keep focus on the arrow, or its neighbour at either end */
     (nav.querySelector(`[data-d="${d.d}"]:not(:disabled)`) || nav.querySelector('button:not(:disabled)')).focus();
   },
   /* First click starts a range, a later day ends it; anything else starts over from that day */
   'dp-day': d => {
-    const dp = activeChat().messages[+d.msg].dates, n = +d.n;
+    const dp = dpOf(d.msg), n = +d.n;
     if (dp.end == null && n > dp.start) dp.end = n;
     else { dp.start = n; dp.end = null; }
-    renderDates(+d.msg, `[data-n="${n}"]`);
+    renderDates(d.msg, `[data-n="${n}"]`);
   },
   'dp-use': d => {
-    const chat = activeChat(), dp = chat.messages[+d.msg].dates;
+    const chat = activeChat(), dp = dpOf(d.msg);
     if (dp.end == null) return;
+    if (d.msg === 'trip') return setTripDates(dp);
     dp.done = true;
     send(dpRange(dp.start, dp.end), () => datesFollowUp(chat, dp));
   },
-  'dp-edit': d => { activeChat().messages[+d.msg].dates.done = false; renderDates(+d.msg, '.dp-cta'); },
+  'dp-edit': d => { dpOf(d.msg).done = false; renderDates(d.msg, '.dp-cta'); },
+  'trip-dates': (d, el) => openDateModal(el),
+  'date-close': closeDateModal,
   'spot-map': () => {
     const s = state.spot; closeSpotModal();
     ACTIONS['open-loc-chat']({ city: s.city, place: s.id });
@@ -1537,12 +1518,12 @@ const ACTIONS = {
   },
   /* Explore more: sent to Zoya as chat prompts, answered in the chat */
   'explore-flights': () => {
-    const city = CITIES[panelOf().cityId];
-    send(`Show me more flights from New York to ${city.name}`, { text: `Here are more flight options from New York to ${city.name} for Sep 12 - Sep 26:`, flights: { dest: city.id } });
+    const city = CITIES[panelOf().cityId], dates = tripDates(tripOf(activeChat(), city.id));
+    send(`Show me more flights from New York to ${city.name}`, { text: `Here are more flight options from New York to ${city.name} for ${dates}:`, flights: { dest: city.id, dates } });
   },
   'explore-stays': () => {
-    const city = CITIES[panelOf().cityId];
-    send(`Show me more places to stay in ${city.name}`, { text: `Here are more places to stay in ${city.name} for Sep 12 - Sep 26:`, hotels: { dest: city.id } });
+    const city = CITIES[panelOf().cityId], dates = tripDates(tripOf(activeChat(), city.id));
+    send(`Show me more places to stay in ${city.name}`, { text: `Here are more places to stay in ${city.name} for ${dates}:`, hotels: { dest: city.id, dates } });
   },
   /* Her reply to this one lists activities the tab doesn't already suggest */
   'explore-acts': () => {
@@ -1581,8 +1562,6 @@ const ACTIONS = {
   pop: (d, el) => { if (state.pop && state.pop.type === d.pop && !el.closest('#pop')) return closePop(); openPop(d.pop, el.closest('#pop') ? null : el); },
   'toggle-person': d => { const s = state.pop.sel; s.has(d.id) ? s.delete(d.id) : s.add(d.id); renderPop(); },
   'people-done': peopleDone,
-  'set-days': d => setDays(+d.n),
-  'set-budget': d => setBudget(+d.b),
   'delete-chat': () => { state.chats = state.chats.filter(c => c.id !== state.activeChatId); state.activeChatId = null; closePop(); render(); toast('Chat deleted'); },
 
   'open-flight': d => { activeChat().panel = { type: 'flight', msg: +d.msg, i: +d.i }; render(); },
@@ -1632,6 +1611,7 @@ document.addEventListener('click', e => {
   if (handle && e.detail === 0) { const p = panelOf(); p.sheet = p.sheet === 'collapsed' ? 'open' : 'collapsed'; renderSheet(); return; }
   if (state.gallery && e.target.id === 'lightbox') { state.gallery = null; renderGallery(); return; }
   if (state.spot && e.target.id === 'spotModal') { closeSpotModal(); return; }
+  if (state.dateModal && e.target.id === 'dateModal') { closeDateModal(); return; }
   if (state.pop && !e.target.closest('#pop') && !(t && t.dataset.act === 'pop')) closePop();
   if (state.cartOpen && !e.target.closest('#cart') && !(t && ['cart', 'flight-select'].includes(t.dataset.act))) { state.cartOpen = false; renderCart(); }
   if (t && ACTIONS[t.dataset.act]) ACTIONS[t.dataset.act](t.dataset, t, e);
@@ -1639,7 +1619,6 @@ document.addEventListener('click', e => {
 
 document.addEventListener('submit', e => {
   e.preventDefault();
-  if (e.target.dataset.form === 'custom') return submitCustom(e.target);
   const id = e.target.dataset.form, input = e.target.querySelector('input[type=text]'), text = input.value, files = state.attach[id];
   if (!text.trim() && !files.length) return;
   input.value = '';
@@ -1681,6 +1660,7 @@ document.addEventListener('keydown', e => {
   if (state.gallery && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && state.gallery.items.length > 1) { ACTIONS['gallery-nav']({ d: e.key === 'ArrowLeft' ? -1 : 1 }); return; }
   if (e.key !== 'Escape') return;
   if (state.gallery) { state.gallery = null; renderGallery(); }
+  else if (state.dateModal) closeDateModal();
   else if (state.spot) closeSpotModal();
   else if (state.pop) closePop();
   else if (state.cartOpen) { state.cartOpen = false; renderCart(); }
