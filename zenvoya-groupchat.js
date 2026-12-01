@@ -422,16 +422,15 @@ function msgHTML(m, i, chat) {
 /* The date picker: season switch, a month of estimated prices, and the chosen range. Zoya sends it in the
    chat when a request names a place but no dates, and the trip's date button opens the same picker in a modal. */
 const DP_COPY = {
-  fares: { sub: 'Pick a season, then choose your departure and return.', lowDates: 'Lower-fare dates', next: 'Choose your return date' },
-  stays: { sub: 'Pick a season, then choose your check-in and check-out.', lowDates: 'Lower-rate dates', next: 'Choose your check-out date' },
+  fares: { sub: 'Pick a season, then choose your departure and return.', next: 'Choose return date' },
+  stays: { sub: 'Pick a season, then choose your check-in and check-out.', next: 'Choose check-out date' },
 };
 /* The picker itself. Every day shows both prices: the round-trip fare (plane icon) and what a night's stay starts
-   from, in tens ("$210~"). The footer and the trip's estimate give the stay as a full range.
-   dp.mode ('fares' | 'stays') only decides the wording and which price the season tabs and the lower-price
-   note go by. key: the chat message index, or 'trip' for the trip's date modal. */
+   from, in tens ("$210~"). The legend and the button share the bottom row.
+   dp.mode ('fares' | 'stays') only decides the wording and which price the season tabs show. key: the chat message index, or 'trip' for the trip's date modal. */
 function pickerHTML(dp, key) {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`;
-  const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : 0;
+  const ranged = dp.end != null;
   const mo = dpMonth(city, 'fares', dp.mi), stays = dpMonth(city, 'stays', dp.mi).days, season = seasonOf(dp.mi), title = `${MONTHS[mo.m]} ${mo.y}`;
   const dayHTML = (x, k) => {
     const st = stays[k], [lo] = dpStayRange(st.price);
@@ -439,10 +438,6 @@ function pickerHTML(dp, key) {
     const say = `${dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}, flights ${money(x.price)}${x.low ? ', lower fare' : ''}, stays from ${money(lo)} a night${st.low ? ', lower rate' : ''}`;
     return `<button class="dp-day ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b><span class="${x.low ? 'low' : ''}">${ic('flight')}${money(x.price)}</span><span class="${st.low ? 'low' : ''}">${ic('hotel')}${money(lo)}~</span></button>`;
   };
-  const low = ranged && dpIsLow(city, dp.mode, dp.start, dp.end), est = ranged && dpEstimate(city, dp.start, dp.end);
-  const sum = ranged
-    ? `<b>${dpRange(dp.start, dp.end)}</b><span>${plural(nights, 'night')}<i class="dot s3"></i>Flights ${money(est.fare)}<i class="dot s3"></i>Stays ${range(est.stay)}${low ? `<i class="dot s3"></i><em>${copy.lowDates}</em>` : ''}</span>`
-    : `<b>${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</b><span>${copy.next}</span>`;
   return `<section class="dp" aria-labelledby="dpTitle${key}">
       <header class="dp-head"><h3 id="dpTitle${key}">Find your travel dates</h3><p>${copy.sub}</p></header>
       <div class="dp-seasons" role="group" aria-label="Season">${SEASONS.map(s => `<button class="dp-season ${s === season ? 'active' : ''}" data-act="dp-season" ${at} data-season="${s.id}" aria-pressed="${s === season}"><b>${s.name}</b><span>${ic(dp.mode === 'fares' ? 'flight' : 'hotel')}<span class="sr">${dp.mode === 'fares' ? 'flights' : 'stays'} </span>from ${money(dp.mode === 'fares' ? dpSeasonMin(city, 'fares', s.id) : dpStayRange(dpSeasonMin(city, 'stays', s.id))[0])}</span></button>`).join('')}</div>
@@ -457,10 +452,9 @@ function pickerHTML(dp, key) {
         <div class="dp-grid dp-dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div>
         <div class="dp-grid" role="group" aria-label="${title}">${'<span></span>'.repeat(mo.lead)}${mo.days.map(dayHTML).join('')}</div>
       </div>
-      <div class="dp-legend"><span class="dp-low"><i></i>Lower prices</span><span><span>${ic('flight')}round-trip flight / person</span><i class="dot s3"></i><span>${ic('hotel')}stays from / night</span><i class="dot s3"></i>USD, estimated</span></div>
       <footer class="dp-foot">
-        <div class="dp-sum">${sum}</div>
-        <button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>Use these dates</button>
+        <div class="dp-legend"><span class="dp-low"><i></i>Lower prices</span><span><span>${ic('flight')}round-trip flight / person</span><i class="dot s3"></i><span>${ic('hotel')}stays from / night</span><i class="dot s3"></i>USD, estimated</span></div>
+        <button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Use these dates' : copy.next}</button>
       </footer>
     </section>`;
 }

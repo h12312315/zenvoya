@@ -387,10 +387,6 @@ function dpCost(cityId, mode, start, end) {
   if (mode === 'fares') return Math.round((dpDay(cityId, mode, start).price + dpDay(cityId, mode, end).price) / 10) * 5;
   return dpNights(start, end).reduce((sum, n) => sum + dpDay(cityId, mode, n).price, 0);
 }
-function dpIsLow(cityId, mode, start, end) {
-  if (mode === 'fares') return dpDay(cityId, mode, start).low && dpDay(cityId, mode, end).low;
-  return dpNights(start, end).filter(n => dpDay(cityId, mode, n).low).length * 2 >= end - start;
-}
 const dpSeasonMin = (cityId, mode, seasonId) => Math.min(...[0, 1, 2].map(k => dpMonth(cityId, mode, seasonStart(seasonId) + k).min));
 /* Zoya's suggestion: the cheapest run of `nights` that sits inside one month of the season */
 function dpBest(cityId, mode, seasonId, nights) {
