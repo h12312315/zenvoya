@@ -462,7 +462,7 @@ function pickerHTML(dp, key, extra = '') {
         <h3 id="dpTitle${key}">${dpRange(dp.start, dp.end)}</h3>
         <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
         ${toggle}
-        <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price in ${at0.name.toLowerCase()}</em>` : `<span>${at0.name}</span>`}</div>
+        <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price</em>` : `<span>${at0.name}</span>`}</div>
         <span class="dp-parts"><span>${ic('flight')}<span class="w">Flights </span>${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}<span class="w">Stays </span>${money(est.stay[0])}~</span></span>
       </div>`;
   } else {
