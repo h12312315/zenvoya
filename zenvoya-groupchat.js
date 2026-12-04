@@ -459,7 +459,7 @@ function pickerHTML(dp, key, extra = '') {
     const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start);
     best = dpBest(city, at0.id, nights).start === dp.start;
     sum = `<div class="dp-sum">
-        <h3 id="dpTitle${key}">${dpRange(dp.start, dp.end)}</h3>
+        <h3 id="dpTitle${key}">${ic('calendar_today')}${dpRange(dp.start, dp.end)}</h3>
         <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
         ${toggle}
         <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price</em>` : `<span>${at0.name}</span>`}</div>
@@ -467,7 +467,7 @@ function pickerHTML(dp, key, extra = '') {
       </div>`;
   } else {
     sum = `<div class="dp-sum">
-        <h3 id="dpTitle${key}">${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3>
+        <h3 id="dpTitle${key}">${ic('calendar_today')}${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3>
         ${toggle}
         <div class="dp-meta"><span>${copy.next}</span></div>
       </div>`;
