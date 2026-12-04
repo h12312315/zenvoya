@@ -584,6 +584,8 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-meta { grid-area: 2 / 1; }
 .dp-meta em { font-style: normal; font-weight: 500; color: var(--z-green-deep); }
 .dp-parts { grid-area: 2 / 2; justify-self: end; }
+/* The parts show only their icons; the words stay for screen readers */
+.dp-parts .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* The calendar, unfolded */
 .dp-more { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--z-line); }
 .dp-hint { font-size: 14px; line-height: 1.4; color: var(--z-muted); }
@@ -633,10 +635,6 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 /* When the two lines and the button no longer fit side by side, the button moves up beside the heading */
 @container (max-width: 540px) {
   .dp-toggle { position: absolute; top: -7px; right: 0; margin: 0; }
-}
-/* Narrower still (the chat beside an open trip), the parts keep their icons and drop the words, so both lines still fit */
-@container (max-width: 470px) {
-  .dp-parts .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 /* In a narrow chat column the prices drop a size so every line still fits a day */
 @container (max-width: 400px) {
