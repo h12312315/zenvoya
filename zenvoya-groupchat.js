@@ -81,15 +81,19 @@ const state = { page: 'home', chats: [], activeChatId: null, listCollapsed: fals
   ice.cartStays = [0];
   state.cart.push(cartHotel('Iceland', CITIES.reykjavik.img, HOTELS[0].img, '07:22:45', 'yellow'));
 
-  /* Requests with no dates: Zoya asks for them with the date picker. One priced by fares, one by nightly rates. */
+  /* Requests with no dates: Zoya asks how long, then sends the date picker. One for a trip, one for a stay. */
   const tokyo = makeChat('Tokyo trip');
   tokyo.messages.push(
     { from: 'me', text: 'I’m thinking about a trip to Tokyo' },
-    datesMsg({ cities: ['tokyo'], mode: 'fares', then: 'trips' }));
+    askMsg({ cities: ['tokyo'], mode: 'fares', then: 'trips', place: 'Tokyo' }),
+    { from: 'me', text: 'A week' },
+    datesMsg({ cities: ['tokyo'], mode: 'fares', then: 'trips', nights: 7 }));
   const paris = makeChat('Paris stays');
   paris.messages.push(
     { from: 'me', text: 'Where should I stay in Paris?' },
-    datesMsg({ cities: ['paris'], mode: 'stays', then: 'hotels' }));
+    askMsg({ cities: ['paris'], mode: 'stays', then: 'hotels' }),
+    { from: 'me', text: '5 nights' },
+    datesMsg({ cities: ['paris'], mode: 'stays', then: 'hotels', nights: 5 }));
 
   state.chats = [tokyo, paris, japan, iceland, onsite, rome];
 })();
@@ -101,7 +105,7 @@ const chatById = id => state.chats.find(c => c.id === id);
 function tripOf(chat, cityId) {
   return chat.tripState[cityId] || (chat.tripState[cityId] = {
     cityId, members: [...chat.members], days: CITIES[cityId].days, budget: 5000,
-    start: dpBest(cityId, 'fares', SEASON_GUIDE[cityId].best, CITIES[cityId].days - 1).start,   /* Zoya's lower-fare pick, until the dates are changed */
+    start: dpBest(cityId, SEASON_GUIDE[cityId].best, CITIES[cityId].days - 1).start,   /* Zoya's lowest-price pick, until the dates are changed */
     itin: planItinerary(CITIES[cityId], CITIES[cityId].days, 5000), open: allOpen(CITIES[cityId].days), filter: 'all',
     saved: new Set(CITIES[cityId].places.filter(p => !p.extra).map(p => p.id)),
   });
@@ -387,6 +391,8 @@ function msgHTML(m, i, chat) {
   if (m.from !== 'zoya') return `<div class="msg friend">${avatarHTML(personById(m.from), 28)}<div class="bubble">${esc(m.text)}</div></div>`;
   const text = `<div class="msg from-zoya">${group ? zoyaSVG() : ''}${m.typing ? '<span class="typing" aria-label="Zoya is typing"><i></i><i></i><i></i></span>' : `<span>${esc(m.text)}</span>`}</div>`;
   if (m.dates) return datesHTML(m, i, chat, text);
+  /* Quick replies to a question from Zoya, while it is still the last thing said */
+  if (m.choices) return i === chat.messages.length - 1 ? `<div class="flights">${text}<div class="chips">${m.choices.map(c => `<button class="chip" data-act="chip" data-text="${c}">${c}</button>`).join('')}</div></div>` : text;
   if (m.cards) {
     const p = chat.panel;
     return text + m.cards.map(id => tripCardHTML(CITIES[id], chat, { raised: true, selected: !!p && p.type === 'trip' && p.cityId === id })).join('');
@@ -425,22 +431,60 @@ const DP_COPY = {
   fares: { sub: 'Pick a season, then choose your departure and return.', next: 'Choose return date' },
   stays: { sub: 'Pick a season, then choose your check-in and check-out.', next: 'Choose check-out date' },
 };
-/* The picker itself. Every day shows both prices: the round-trip fare (plane icon) and what a night's stay starts
-   from, in tens ("$210~"). The legend and the button share the bottom row.
-   dp.mode ('fares' | 'stays') only decides the wording and which price the season tabs show. key: the chat message index, or 'trip' for the trip's date modal. */
-function pickerHTML(dp, key) {
-  const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`;
-  const ranged = dp.end != null;
-  const mo = dpMonth(city, 'fares', dp.mi), stays = dpMonth(city, 'stays', dp.mi).days, season = seasonOf(dp.mi), title = `${MONTHS[mo.m]} ${mo.y}`;
-  const dayHTML = (x, k) => {
-    const st = stays[k], [lo] = dpStayRange(st.price);
-    const edge = x.n === dp.start ? 'sel start' : x.n === dp.end ? 'sel end' : ranged && x.n > dp.start && x.n < dp.end ? 'in' : '';
-    const say = `${dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}, flights ${money(x.price)}${x.low ? ', lower fare' : ''}, stays from ${money(lo)} a night${st.low ? ', lower rate' : ''}`;
-    return `<button class="dp-day ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b><span class="${x.low ? 'low' : ''}">${ic('flight')}${money(x.price)}</span><span class="${st.low ? 'low' : ''}">${ic('hotel')}${money(lo)}~</span></button>`;
-  };
-  return `<section class="dp" aria-labelledby="dpTitle${key}">
-      <header class="dp-head"><h3 id="dpTitle${key}">Find your travel dates</h3><p>${copy.sub}</p></header>
-      <div class="dp-seasons" role="group" aria-label="Season">${SEASONS.map(s => `<button class="dp-season ${s === season ? 'active' : ''}" data-act="dp-season" ${at} data-season="${s.id}" aria-pressed="${s === season}"><b>${s.name}</b><span>${ic(dp.mode === 'fares' ? 'flight' : 'hotel')}<span class="sr">${dp.mode === 'fares' ? 'flights' : 'stays'} </span>from ${money(dp.mode === 'fares' ? dpSeasonMin(city, 'fares', s.id) : dpStayRange(dpSeasonMin(city, 'stays', s.id))[0])}</span></button>`).join('')}</div>
+const DP_SHOW = [['total', 'Total', ''], ['flights', 'Flights', 'flight'], ['stays', 'Stays', 'hotel']];
+/* The picker. It opens as a summary of the chosen dates: Zoya's lowest-price pick to begin with, its total
+   and the flight and stay parts. "Select other dates" unfolds the calendar under it: a season switch,
+   checkboxes for which prices each day shows (total, flights, stays; any mix), and the month.
+   A day's total is what a trip of the current length costs if it starts that day; stays are "from" prices
+   in tens ("$210~"), so totals are too. dp.mode ('fares' | 'stays') only changes the wording.
+   key: the chat message index, or 'trip' for the trip's date modal, where the calendar is always open.
+   extra: anything to add at the bottom of the card (the season's highlights, in the chat). */
+function pickerHTML(dp, key, extra = '') {
+  const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
+  const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights;
+  const season = seasonOf(dp.mi), from = d => { const dt = dayDate(d); return seasonOf(dt.getUTCFullYear() * 12 + dt.getUTCMonth()); };
+  let sum;
+  if (ranged) {
+    const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start), top = dpBest(city, at0.id, nights), best = top.start === dp.start;
+    sum = `<div class="dp-when">
+        <span class="dp-eyebrow">${best ? `Best dates<span class="label green">Lowest price in ${at0.name.toLowerCase()}</span>` : 'Your dates'}</span>
+        <h3 id="dpTitle${key}">${dpRange(dp.start, dp.end)}</h3>
+        <span class="dp-sub">${plural(nights, 'night')}<i class="dot s3"></i>${at0.name}</span>
+      </div>
+      <div class="dp-price">
+        <span class="dp-total"><b>${money(est.total[0])}~</b><span>total / person</span></span>
+        <span class="dp-parts"><span>${ic('flight')}Flights ${money(est.fare)}</span><span>${ic('hotel')}Stays ${money(est.stay[0])}~</span></span>
+      </div>`;
+  } else {
+    sum = `<div class="dp-when">
+        <span class="dp-eyebrow">Your dates</span>
+        <h3 id="dpTitle${key}">${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3>
+        <span class="dp-sub">${copy.next}</span>
+      </div>`;
+  }
+  const open = modal || dp.open;
+  const cta = `<button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Use these dates' : copy.next}</button>`;
+  const actions = modal ? '' : `<div class="dp-actions">
+      ${open ? '' : cta}
+      <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">${open ? 'Hide calendar' : 'Select other dates'}${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
+    </div>`;
+  let cal = '';
+  if (open) {
+    const mo = dpMonth(city, 'fares', dp.mi), stays = dpMonth(city, 'stays', dp.mi).days, totals = dpTotals(city, dp.mi, nights), title = `${MONTHS[mo.m]} ${mo.y}`;
+    const lines = DP_SHOW.filter(([k]) => dp.show[k]).length;
+    const dayHTML = (x, k) => {
+      const st = stays[k], tt = totals[k], [lo] = dpStayRange(st.price);
+      const edge = x.n === dp.start ? 'sel start' : x.n === dp.end ? 'sel end' : ranged && x.n > dp.start && x.n < dp.end ? 'in' : '';
+      const say = `${dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}, total from ${money(tt.total)} for ${plural(nights, 'night')}${tt.low ? ', lower total' : ''}, flights ${money(x.price)}${x.low ? ', lower fare' : ''}, stays from ${money(lo)} a night${st.low ? ', lower rate' : ''}`;
+      return `<button class="dp-day ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b>${
+        dp.show.total ? `<span class="${tt.low ? 'low' : ''}">${money(tt.total)}~</span>` : ''}${
+        dp.show.flights ? `<span class="${x.low ? 'low' : ''}">${ic('flight')}${money(x.price)}</span>` : ''}${
+        dp.show.stays ? `<span class="${st.low ? 'low' : ''}">${ic('hotel')}${money(lo)}~</span>` : ''}</button>`;
+    };
+    const notes = [dp.show.total && `Total is flights plus ${plural(nights, 'night')} from that day.`, dp.show.flights && 'Flights are round trip.', dp.show.stays && 'Stays are the lowest nightly rate.'].filter(Boolean).join(' ');
+    cal = `<div class="dp-more" id="dpCal${key}">
+      <p class="dp-hint">${copy.sub}</p>
+      <div class="dp-seasons" role="group" aria-label="Season">${SEASONS.map(s => `<button class="dp-season ${s === season ? 'active' : ''}" data-act="dp-season" ${at} data-season="${s.id}" aria-pressed="${s === season}"><b>${s.name}</b><span>from ${money(dpBest(city, s.id, nights).cost)}</span></button>`).join('')}</div>
       <div class="dp-month">
         <b>${title}</b>
         <span class="dp-nav">
@@ -448,18 +492,24 @@ function pickerHTML(dp, key) {
           <button data-act="dp-month" ${at} data-d="1" aria-label="Next month" ${dp.mi >= DP_LAST ? 'disabled' : ''}>${ic('chevron_right')}</button>
         </span>
       </div>
+      <div class="dp-show" role="group" aria-label="Prices to show on each day"><span>Show</span>${DP_SHOW.map(([k, label, icon]) => `<button class="dp-check" role="checkbox" aria-checked="${dp.show[k]}" data-act="dp-show" ${at} data-k="${k}"><span class="cb ${dp.show[k] ? 'on' : ''}">${ic('check')}</span>${icon ? ic(icon) : ''}${label}</button>`).join('')}</div>
       <div class="dp-cal">
         <div class="dp-grid dp-dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div>
-        <div class="dp-grid" role="group" aria-label="${title}">${'<span></span>'.repeat(mo.lead)}${mo.days.map(dayHTML).join('')}</div>
+        <div class="dp-grid lines-${lines}" role="group" aria-label="${title}">${'<span></span>'.repeat(mo.lead)}${mo.days.map(dayHTML).join('')}</div>
       </div>
       <footer class="dp-foot">
-        <div class="dp-legend"><span class="dp-low"><i></i>Lower prices</span><span><span>${ic('flight')}round-trip flight / person</span><i class="dot s3"></i><span>${ic('hotel')}stays from / night</span><i class="dot s3"></i>USD, estimated</span></div>
-        <button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Use these dates' : copy.next}</button>
+        <div class="dp-legend">${lines ? '<span class="dp-low"><i></i>Lower prices</span>' : ''}<span>Estimated, USD / person. ${notes}</span></div>
+        ${cta}
       </footer>
+    </div>`;
+  }
+  return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
+      <div class="dp-sum">${sum}</div>
+      ${actions}${cal}${extra}
     </section>`;
 }
-/* In the chat: Zoya's line, the picker, and a few things to do that season. Once the dates are used it
-   folds down to one line. */
+/* In the chat: Zoya's line, then one card with the picker and a few things to do that season. Once the
+   dates are used it folds down to one line. */
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, season = seasonOf(dp.mi);
   const where = dp.cities.length > 2 ? '' : dp.cities.map(id => CITIES[id].name).join(' and ');
@@ -470,11 +520,10 @@ function datesHTML(m, i, chat, text) {
   }
   const guide = SEASON_GUIDE[dp.cities[0]][season.id][0];
   return `<div class="flights dp-wrap" data-dp="${i}">${text}
-    ${pickerHTML(dp, i)}
-    <div class="dp-high">
+    ${pickerHTML(dp, i, `<div class="dp-high">
       <div class="dp-high-head"><b>${season.name}${where ? ' in ' + where : ' highlights'}</b><span>${guide}</span></div>
       <div class="loc-grid chat-spots">${seasonPicks(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
-    </div>
+    </div>`)}
   </div>`;
 }
 /* key is a chat message index, or 'trip' for the picker in the trip's date modal */
@@ -490,7 +539,7 @@ function renderDates(key, focus) {
 /* The trip's dates, changed from its date button: the same picker in a modal, priced by fares */
 function openDateModal(from) {
   const t = tripOf(activeChat(), panelOf().cityId), d = dayDate(t.start);
-  state.dateModal = { from, dp: { cities: [t.cityId], mode: 'fares', mi: Math.max(DP_FIRST, Math.min(DP_LAST, d.getUTCFullYear() * 12 + d.getUTCMonth())), start: t.start, end: tripEnd(t) } };
+  state.dateModal = { from, dp: { cities: [t.cityId], mode: 'fares', mi: Math.max(DP_FIRST, Math.min(DP_LAST, d.getUTCFullYear() * 12 + d.getUTCMonth())), start: t.start, end: tripEnd(t), nights: t.days - 1, show: { total: true, flights: false, stays: false } } };
   closePop();
   renderDateModal();
   $('#dateModal .dp-day.start, #dateModal .dm-close').focus();
@@ -574,13 +623,23 @@ function renderChatCol() {
 /* Does the request already say when? Seasons don't count: they open the date picker on that season. */
 const hasDates = text => /\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\bmay \d|\b(in|on|from|during|until|through|early|mid|late|next|this) may\b|\d{1,2}\/\d{1,2}|\b20\d\d\b|\b(next|this) (week|weekend|month)\b|tomorrow|christmas|new year|thanksgiving|easter|golden week/i.test(text);
 const askedSeason = text => { const s = (text.match(/\b(spring|summer|fall|autumn|winter)\b/i) || [])[1]; return s ? s.toLowerCase().replace('autumn', 'fall') : undefined; };
-/* "4-day trip" is 3 nights, "a week" is 7, "a weekend" is 2. Capped so the range fits in one month. */
-function askedNights(text) {
-  const n = (re, f) => { const m = text.match(re); return m ? f(+m[1]) : 0; };
-  const nights = n(/(\d+)[- ]?nights?\b/i, x => x) || n(/(\d+)[- ]?days?\b/i, x => x - 1) || n(/(\d+)[- ]?weeks?\b/i, x => x * 7) || (/weekend/i.test(text) ? 2 : /\ba week\b/i.test(text) ? 7 : 0);
-  return nights ? Math.max(1, Math.min(21, nights)) : undefined;
+/* How long: "4-day trip" is 3 nights, "a week" is 7, "a weekend" is 2, "5 to 7 days" is the range [4, 6].
+   bare: when answering Zoya's question a lone number counts too, as nights for a stay and days for a trip.
+   Capped at three weeks so the range fits in one month. */
+function askedNights(text, bare) {
+  const cap = n => Math.max(1, Math.min(21, n));
+  const unit = (n, u) => (/^n/i.test(u) ? n : /^d/i.test(u) ? n - 1 : n * 7);
+  const r = text.match(/(\d+)\s*(?:-|–|to|or)\s*(\d+)[- ]?(night|day|week)/i);
+  if (r) { const lo = cap(unit(+r[1], r[3])), hi = cap(unit(+r[2], r[3])); return lo < hi ? [lo, hi] : lo; }
+  const m = text.match(/(\d+)[- ]?(night|day|week)/i);
+  if (m) return cap(unit(+m[1], m[2]));
+  if (/weekend/i.test(text)) return 2;
+  if (/\b(a|one) week\b/i.test(text)) return 7;
+  if (/\b(two|a couple of) weeks\b/i.test(text)) return 14;
+  const b = bare && text.match(/^\D*(\d+)\D*$/);
+  return b ? cap(bare === 'stays' ? +b[1] : +b[1] - 1) : undefined;
 }
-/* ask: the request names a place but no dates, so Zoya asks for them first */
+/* ask: the request names a place but no dates, so Zoya asks how long and then sends the date picker */
 function detect(text) {
   const dest = DESTINATIONS.find(([re]) => re.test(text)), ask = !!dest && !hasDates(text);
   if (/flight|fly\b|airfare/i.test(text)) return { type: 'flights', dest: dest ? dest[1][0] : 'rome', ask };
@@ -609,6 +668,13 @@ function send(text, preset, files) {
 
 function respond(chat, text, preset, files) {
   let intent = preset ? { type: 'preset' } : detect(text);
+  /* An answer to "how long?": a length, or anything that isn't a new request (then she starts with a week).
+     A message that names a place is a new request. */
+  if (chat.ask && !preset && !files) {
+    const nights = askedNights(text, chat.ask.mode), elsewhere = DESTINATIONS.some(([re]) => re.test(text));
+    if (!elsewhere && (nights || intent.type === 'chat')) intent = { type: 'dates', spec: { ...chat.ask, nights: nights || 7, unsure: !nights } };
+  }
+  chat.ask = null;
   if (files && intent.type === 'chat') intent = { type: 'files' };
   const short = s => (s.length > 24 ? s.slice(0, 24) + '…' : s);
   const nameChat = n => { if (!chat.named) { chat.name = n; chat.named = true; } };
@@ -632,9 +698,13 @@ function respond(chat, text, preset, files) {
     } else if (intent.type === 'files') {
       reply = { from: 'zoya', text: files.length === 1 ? `Got it. I’ve added ${files[0].name} to this chat. Want me to use it for your trip?` : `Got it. I’ve added ${files.length} files to this chat. Want me to use them for your trip?` };
       nameChat(short(text || files[0].name));
+    } else if (intent.type === 'dates') {
+      reply = datesMsg(intent.spec);
     } else if (intent.ask) {
-      const trips = intent.type === 'trips';
-      reply = datesMsg({ cities: trips ? intent.cities : [intent.dest], mode: intent.type === 'hotels' ? 'stays' : 'fares', then: intent.type, nights: askedNights(text), season: askedSeason(text) });
+      const trips = intent.type === 'trips', nights = askedNights(text);
+      const spec = { cities: trips ? intent.cities : [intent.dest], mode: intent.type === 'hotels' ? 'stays' : 'fares', then: intent.type, season: askedSeason(text) };
+      if (nights) reply = datesMsg({ ...spec, nights });
+      else { reply = askMsg({ ...spec, place: trips && intent.label !== 'Beach' ? intent.label : '' }); chat.ask = spec; }
       nameChat(trips ? `${intent.label} trip` : `${CITIES[intent.dest].name} ${intent.type === 'hotels' ? 'stays' : 'flights'}`);
     } else if (intent.type === 'flights') {
       reply = { from: 'zoya', text: 'Here are some ideas that you might like.', flights: { dest: intent.dest } };
@@ -1456,11 +1526,11 @@ const ACTIONS = {
   'spot-modal': (d, el) => { state.spot = { id: d.place, city: d.city, from: el }; renderSpotModal(); $('#spotModal .sm-close').focus(); },
   'spot-close': closeSpotModal,
   /* Date picker. Each handler changes the message's dates and redraws just that picker. */
-  /* A season opens on Zoya's lower-price pick for it, keeping the length of the current range */
+  /* A season opens on Zoya's lowest-price pick for it, keeping the length of the current range */
   'dp-season': d => {
     const dp = dpOf(d.msg);
-    const best = dpBest(dp.cities[0], dp.mode, d.season, dp.end != null ? Math.min(21, dp.end - dp.start) : 7);
-    dp.mi = best.mi; dp.start = best.start; dp.end = best.end;
+    const best = dpBest(dp.cities[0], d.season, Math.min(21, dp.end != null ? dp.end - dp.start : dp.nights));
+    dp.mi = best.mi; dp.start = best.start; dp.end = best.end; dp.nights = best.nights;
     renderDates(d.msg, '.dp-season.active');
   },
   'dp-month': d => {
@@ -1473,7 +1543,7 @@ const ACTIONS = {
   /* First click starts a range, a later day ends it; anything else starts over from that day */
   'dp-day': d => {
     const dp = dpOf(d.msg), n = +d.n;
-    if (dp.end == null && n > dp.start) dp.end = n;
+    if (dp.end == null && n > dp.start && n - dp.start <= 28) { dp.end = n; dp.nights = n - dp.start; }   /* up to four weeks */
     else { dp.start = n; dp.end = null; }
     renderDates(d.msg, `[data-n="${n}"]`);
   },
@@ -1484,7 +1554,15 @@ const ACTIONS = {
     dp.done = true;
     send(dpRange(dp.start, dp.end), () => datesFollowUp(chat, dp));
   },
-  'dp-edit': d => { dpOf(d.msg).done = false; renderDates(d.msg, '.dp-cta'); },
+  'dp-edit': d => { const dp = dpOf(d.msg); dp.done = false; dp.open = true; renderDates(d.msg, '.dp-toggle'); },
+  /* Select other dates / Hide calendar. The calendar opens on the month of the chosen dates. */
+  'dp-toggle': d => {
+    const dp = dpOf(d.msg), dt = dayDate(dp.start);
+    dp.open = !dp.open;
+    dp.mi = Math.max(DP_FIRST, Math.min(DP_LAST, dt.getUTCFullYear() * 12 + dt.getUTCMonth()));
+    renderDates(d.msg, '.dp-toggle');
+  },
+  'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },
   'trip-dates': (d, el) => openDateModal(el),
   'date-close': closeDateModal,
   'spot-map': () => {

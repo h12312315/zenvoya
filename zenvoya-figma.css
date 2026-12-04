@@ -565,15 +565,33 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .chat-spots { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .loc-card:hover { border-color: rgba(108, 0, 246, 0.45); }
 
-/* Date picker: Zoya's reply to a request with no dates (Figma 1083:4273) */
+/* Date picker: Zoya's reply to a request with no dates (Figma 1083:4273), and the trip's date modal.
+   One card: the chosen dates and their price, the calendar when it is unfolded, then the season's highlights. */
 .dp-wrap { gap: 16px; }
 .dp { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; padding: 24px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
-.dp-head h3 { font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--z-ink); }
-.dp-head p { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--z-muted); }
+/* Summary: dates on the left, total and its two parts on the right */
+.dp-sum { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; }
+.dp-when { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dp-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--z-muted); }
+.dp-eyebrow .label { font-weight: 500; color: var(--z-green-deep); }
+.dp-when h3 { font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--z-ink); }
+.dp-sub { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--z-muted); }
+.dp-price { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.dp-total { display: flex; align-items: baseline; gap: 6px; }
+.dp-total b { font-size: 24px; font-weight: 600; line-height: 1.2; color: var(--z-ink); }
+.dp-total span { font-size: 12px; color: var(--z-muted); }
+.dp-parts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 12px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
+.dp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dp-actions .btn { height: 40px; padding: 8px 20px; font-size: 16px; }
+.dp-toggle { gap: 4px; }
+.dp-toggle .ms { font-size: 20px; margin-right: -6px; }
+/* The calendar, unfolded */
+.dp-more { display: flex; flex-direction: column; gap: 16px; padding-top: 16px; border-top: 1px solid var(--z-line); }
+.dp-hint { font-size: 14px; line-height: 1.4; color: var(--z-muted); }
 .dp-seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--z-line); }
 .dp-season { display: flex; flex-direction: column; align-items: center; padding: 10px 4px 8px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: var(--z-r-8) var(--z-r-8) 0 0; color: var(--z-ink); }
 .dp-season b { font-size: 14px; font-weight: 400; line-height: 20px; }
-.dp-season span { font-size: 12px; line-height: 16px; color: var(--z-muted); white-space: nowrap; }
+.dp-season span { font-size: 12px; line-height: 16px; color: var(--z-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dp-season:hover { background: var(--z-purple-50); }
 .dp-season.active { border-bottom-color: var(--z-purple); }
 .dp-season.active b { font-weight: 700; color: var(--z-purple); }
@@ -584,15 +602,20 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-nav button .ms { font-size: 20px; }
 .dp-nav button:hover { background: rgba(0, 0, 0, 0.04); }
 .dp-nav button:disabled { opacity: 0.35; cursor: default; background: none; }
+/* Which prices each day shows: any mix of total, flights and stays */
+.dp-show { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; line-height: 20px; color: var(--z-muted); }
+.dp-check { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; font-weight: 500; color: var(--z-ink); }
+.dp-check > .ms { margin-right: -2px; font-size: 16px; color: var(--z-icon); }
+.dp-check:hover .cb:not(.on) { border-color: var(--z-purple); }
 .dp-cal { display: flex; flex-direction: column; gap: 4px; }
 .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .dp-dow span { padding: 4px 0; text-align: center; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--z-muted); }
-/* A day: the date, then the round-trip fare (plane) and what a night's stay starts from (bed) */
-.dp-day { height: 62px; min-width: 0; border-radius: var(--z-r-10); display: flex; flex-direction: column; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+/* A day: the date, then a line for each price that is switched on. The grid's class sets the height. */
+.dp-day { height: 40px; min-width: 0; border-radius: var(--z-r-10); display: flex; flex-direction: column; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.lines-1 .dp-day { height: 48px; } .lines-2 .dp-day { height: 62px; } .lines-3 .dp-day { height: 76px; }
 .dp-day b { margin-bottom: 1px; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--z-ink); }
 .dp-day span { font-size: 12px; line-height: 15px; color: var(--z-muted); white-space: nowrap; }
-.dp-day .ms, .dp-season .ms, .dp-legend .ms { margin-right: 2px; font-size: 12px; line-height: inherit; color: inherit; vertical-align: -2px; }
-.dp .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dp-day .ms, .dp-parts .ms { margin-right: 2px; font-size: 12px; line-height: inherit; color: inherit; vertical-align: -2px; }
 .dp-day span.low { font-weight: 600; color: var(--z-green-deep); }
 .dp-day:hover { background: var(--z-purple-50); }
 .dp-day.in { background: var(--z-purple-100); }
@@ -601,21 +624,25 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-day.sel b, .dp-day.sel span { font-weight: 600; color: var(--z-white); }
 .dp-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; }
 .dp-legend { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
-.dp-legend > span:last-child { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
 .dp-low { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--z-green-deep); }
 .dp-low i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.dp-cta { height: 44px; min-width: 184px; margin-left: auto; padding: 8px 20px; font-size: 18px; }   /* stays right when the footer wraps */
+.dp-cta { margin-left: auto; }
+.dp-foot .dp-cta { height: 44px; min-width: 184px; padding: 8px 20px; font-size: 18px; }
 .dp-cta:disabled { background: var(--z-bg); color: var(--z-muted); cursor: default; }
-.dp-high { display: flex; flex-direction: column; gap: 12px; }
-.dp-high-head { display: flex; flex-direction: column; gap: 2px; padding: 0 8px; }
+/* The season's highlights, inside the card: plain tiles, not cards in a card */
+.dp-high { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--z-line); }
+.dp-high-head { display: flex; flex-direction: column; gap: 2px; }
 .dp-high-head b { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
 .dp-high-head span { font-size: 14px; line-height: 1.4; color: var(--z-muted); }
 .dp-high .chat-spots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dp-high .loc-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.dp-high .save-btn { top: 6px; right: 6px; }
 .dp-done { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
 .dp-done > .ms { font-size: 20px; color: var(--z-purple); }
 .dp-done > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dp-done b { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
-/* In a narrow chat column the prices drop a size so both lines still fit a day */
+.dp-done span:not(.ms) { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
+/* In a narrow chat column the prices drop a size so every line still fits a day */
 @container (max-width: 400px) {
   .dp-day span, .dp-season span { font-size: 11px; }
   .dp-day b { font-size: 13px; }
@@ -624,9 +651,9 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 /* The same picker in a modal, opened from the trip's date button */
 .date-modal { position: relative; width: min(660px, 100%); max-height: 100%; overflow-y: auto; background: var(--z-white); border-radius: var(--z-r-20); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
 .date-modal .dp { border: 0; border-radius: 0; }
-.date-modal .dp-head { padding-right: 44px; }
+.date-modal .dp-sum { padding-right: 44px; }
+.date-modal .dp-more { padding-top: 0; border-top: 0; }
 .dm-close { position: absolute; right: 12px; top: 12px; }
-.dp-done span:not(.ms) { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
 .loc-card .ph { width: 100%; height: 104.5px; border-radius: var(--z-r-12); }
 .loc-card b { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .loc-card span { font-size: 14px; line-height: 1.4; color: var(--z-muted); display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

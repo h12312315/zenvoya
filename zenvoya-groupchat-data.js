@@ -378,7 +378,7 @@ function dpMonth(cityId, mode, mi) {
   const days = Array.from({ length: len }, (_, i) => ({ n: first + i, d: i + 1, price: dpPrice(cityId, mode, first + i) }));
   const sorted = days.map(x => x.price).sort((a, b) => a - b), cut = sorted[Math.floor(len * 0.3)];
   days.forEach(x => { x.low = x.price <= cut; });
-  return (_dpMonths[key] = { mi, y, m, days, min: sorted[0], lead: (dayDate(first).getUTCDay() + 6) % 7 });
+  return (_dpMonths[key] = { mi, y, m, days, lead: (dayDate(first).getUTCDay() + 6) % 7 });
 }
 const dpDay = (cityId, mode, n) => { const dt = dayDate(n); return dpMonth(cityId, mode, dt.getUTCFullYear() * 12 + dt.getUTCMonth()).days[dt.getUTCDate() - 1]; };
 const dpNights = (start, end) => Array.from({ length: end - start }, (_, i) => start + i);
@@ -387,20 +387,6 @@ function dpCost(cityId, mode, start, end) {
   if (mode === 'fares') return Math.round((dpDay(cityId, mode, start).price + dpDay(cityId, mode, end).price) / 10) * 5;
   return dpNights(start, end).reduce((sum, n) => sum + dpDay(cityId, mode, n).price, 0);
 }
-const dpSeasonMin = (cityId, mode, seasonId) => Math.min(...[0, 1, 2].map(k => dpMonth(cityId, mode, seasonStart(seasonId) + k).min));
-/* Zoya's suggestion: the cheapest run of `nights` that sits inside one month of the season */
-function dpBest(cityId, mode, seasonId, nights) {
-  let best = null;
-  for (let k = 0; k < 3; k++) {
-    const mo = dpMonth(cityId, mode, seasonStart(seasonId) + k);
-    mo.days.forEach(x => {
-      if (x.d + nights > mo.days.length) return;
-      const cost = dpCost(cityId, mode, x.n, x.n + nights);
-      if (!best || cost < best.cost) best = { mi: mo.mi, start: x.n, end: x.n + nights, cost };
-    });
-  }
-  return best;
-}
 /* A night's stay is shown as a range, in tens: the estimate up to about a quarter more */
 const dpStayRange = p => [Math.floor(p / 10) * 10, Math.ceil(p * 1.25 / 10) * 10];
 /* What the dates cost one person: the round-trip fare plus the stay, low to high, in tens */
@@ -408,6 +394,38 @@ function dpEstimate(cityId, start, end) {
   const fare = dpCost(cityId, 'fares', start, end);
   const [lo, hi] = dpNights(start, end).reduce(([a, b], n) => { const [l, h] = dpStayRange(dpDay(cityId, 'stays', n).price); return [a + l, b + h]; }, [0, 0]);
   return { fare, stay: [lo, hi], total: [Math.round((fare + lo) / 10) * 10, Math.round((fare + hi) / 10) * 10] };
+}
+/* Zoya's suggestion: the run of `nights` with the lowest total (flights plus stay) that sits inside one
+   month of the season. Given a range [lo, hi], the length with the lowest total per night wins. */
+const _dpBest = {};
+function dpBest(cityId, seasonId, nights) {
+  if (Array.isArray(nights)) {
+    const each = Array.from({ length: nights[1] - nights[0] + 1 }, (_, i) => dpBest(cityId, seasonId, nights[0] + i));
+    return each.reduce((a, b) => (b.cost / b.nights < a.cost / a.nights ? b : a));
+  }
+  const key = cityId + seasonId + nights;
+  if (_dpBest[key]) return _dpBest[key];
+  let best = null;
+  for (let k = 0; k < 3; k++) {
+    const mo = dpMonth(cityId, 'fares', seasonStart(seasonId) + k);
+    mo.days.forEach(x => {
+      if (x.d + nights > mo.days.length) return;
+      const cost = dpEstimate(cityId, x.n, x.n + nights).total[0];
+      if (!best || cost < best.cost) best = { mi: mo.mi, start: x.n, end: x.n + nights, nights, cost };
+    });
+  }
+  return (_dpBest[key] = best);
+}
+/* A month of totals: what a trip of `nights` costs one person if it starts on each day. The cheapest third
+   or so is flagged low, as the fares and rates are. */
+const _dpTotals = {};
+function dpTotals(cityId, mi, nights) {
+  const key = cityId + mi + ':' + nights;
+  if (_dpTotals[key]) return _dpTotals[key];
+  const days = dpMonth(cityId, 'fares', mi).days.map(x => ({ total: dpEstimate(cityId, x.n, x.n + nights).total[0] }));
+  const cut = days.map(x => x.total).sort((a, b) => a - b)[Math.floor(days.length * 0.3)];
+  days.forEach(x => { x.low = x.total <= cut; });
+  return (_dpTotals[key] = days);
 }
 /* "May 12 – 19, 2027" for the picker, "May 12 – 19" where space is tight, "May 12 - May 19" beside the older date lines */
 const dpMon = dt => MONTHS[dt.getUTCMonth()].slice(0, 3);
@@ -470,15 +488,24 @@ function seasonPicks(cities, seasonId) {
   return out;
 }
 
-/* Zoya's reply to a request with no dates. mode: 'fares' | 'stays'. then: what she shows once the dates
-   are set ('trips' | 'flights' | 'hotels'). season: one the request named, if any. */
-function datesMsg({ cities, mode, then, nights = 7, season }) {
-  const s = seasonById(season || SEASON_GUIDE[cities[0]].best), pick = dpBest(cities[0], mode, s.id, nights);
-  const span = nights === 7 ? 'a week' : `${nights} night${nights === 1 ? '' : 's'}`;
-  const lead = season ? `Here’s how ${s.name.toLowerCase()} looks.` : `${s.name} is a great time to go.`;
+/* A request with no dates goes in two steps. First Zoya asks how long (askMsg), unless the request already
+   says. Then she sends the date picker (datesMsg) opened on the lowest-price dates for that length.
+   mode: 'fares' | 'stays', the wording. then: what she shows once the dates are set ('trips' | 'flights' |
+   'hotels'). season: one the request named, if any. nights: a number, or a range [lo, hi]. */
+function askMsg({ cities, mode, then, season, place }) {
+  const name = CITIES[cities[0]].name;
+  const text = then === 'hotels' ? `Sure, stays in ${name}. How many nights do you need? A rough range works too.`
+    : then === 'flights' ? `Sure, flights to ${name}. How long is the trip? A rough range works too.`
+    : `${place || 'That'} sounds great. How long do you want to go for? A rough range works too.`;
+  return { from: 'zoya', text, choices: mode === 'stays' ? ['2 nights', '4 nights', 'A week', '10 nights'] : ['A weekend', '4 days', 'A week', '10 days', '2 weeks'], ask: { cities, mode, then, season } };
+}
+function datesMsg({ cities, mode, then, nights = 7, season, unsure }) {
+  const s = seasonById(season || SEASON_GUIDE[cities[0]].best), pick = dpBest(cities[0], s.id, nights);
+  const span = pick.nights === 7 ? 'a week' : pick.nights === 14 ? 'two weeks' : `${pick.nights} night${pick.nights === 1 ? '' : 's'}`;
+  const lead = unsure ? 'No problem, let’s start with a week.' : season ? `Here’s how ${s.name.toLowerCase()} looks.` : `${s.name} is a great time to go.`;
   return {
     from: 'zoya',
-    text: `${lead} I’ve picked ${span} with lower ${mode === 'fares' ? 'fares' : 'rates'} — you can adjust your dates below.`,
-    dates: { cities, mode, then, mi: pick.mi, start: pick.start, end: pick.end, done: false },
+    text: `${lead} Here are the lowest-price dates for ${span}, flights and stay together.`,
+    dates: { cities, mode, then, mi: pick.mi, start: pick.start, end: pick.end, nights: pick.nights, open: false, show: { total: true, flights: false, stays: false }, done: false },
   };
 }
