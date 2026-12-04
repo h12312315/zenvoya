@@ -566,23 +566,25 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .loc-card:hover { border-color: rgba(108, 0, 246, 0.45); }
 
 /* Date picker: Zoya's reply to a request with no dates (Figma 1083:4273), and the trip's date modal.
-   One card: the chosen dates and their price, the calendar when it is unfolded, then the season's highlights. */
+   One card: the chosen dates and their price (and the calendar, unfolded), a divider, the season's places,
+   then the button that opens the plan. */
 .dp-wrap { gap: 16px; }
-.dp { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; padding: 12px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
-/* The dates themselves: a raised card inside the container. The length and why, then the dates and total, then the buttons. */
-.dp-pick { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-12); box-shadow: var(--z-shadow-card); }
-.dp-sum { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; }
-.dp-sum h3 { margin-right: auto; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--z-ink); white-space: nowrap; }
-.dp-total { display: flex; align-items: baseline; gap: 6px; font-size: 14px; color: var(--z-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dp { container-type: inline-size; display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
+.dp-pick { display: flex; flex-direction: column; gap: 12px; }
+.dp-head { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
+/* The length and why, then the dates beside their total, then "Other dates" beside the parts of the total */
+.dp-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 16px; row-gap: 2px; }
+.dp-sum h3 { grid-column: 1; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--z-ink); white-space: nowrap; }
+.dp-total { grid-column: 2; justify-self: end; display: flex; align-items: baseline; gap: 6px; font-size: 14px; color: var(--z-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dp-total b { font-size: 20px; font-weight: 600; color: var(--z-ink); }
-.dp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.dp-actions .btn { padding: 8px 16px; }
-.dp-toggle { gap: 2px; }
+.dp-toggle { grid-column: 1; justify-self: start; align-self: start; gap: 2px; margin-top: 10px; padding: 8px 16px; }
 .dp-toggle .ms { font-size: 20px; margin-right: -6px; }
-.dp-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-size: 13px; line-height: 18px; color: var(--z-muted); font-variant-numeric: tabular-nums; }
+.dp-meta, .dp-parts { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-size: 13px; line-height: 18px; color: var(--z-muted); font-variant-numeric: tabular-nums; }
+.dp-meta { grid-column: 1 / -1; }
 .dp-meta em { font-style: normal; font-weight: 500; color: var(--z-green-deep); }
+.dp-parts { grid-column: 2; justify-self: end; align-self: start; white-space: nowrap; }
 /* The calendar, unfolded */
-.dp-more { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--z-line); }
+.dp-more { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--z-line); }
 .dp-hint { font-size: 14px; line-height: 1.4; color: var(--z-muted); }
 .dp-seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--z-line); }
 .dp-season { display: flex; flex-direction: column; align-items: center; padding: 10px 4px 8px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: var(--z-r-8) var(--z-r-8) 0 0; color: var(--z-ink); }
@@ -611,38 +613,27 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .lines-1 .dp-day { height: 48px; } .lines-2 .dp-day { height: 62px; } .lines-3 .dp-day { height: 76px; }
 .dp-day b { margin-bottom: 1px; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--z-ink); }
 .dp-day span { font-size: 12px; line-height: 15px; color: var(--z-muted); white-space: nowrap; }
-.dp-day .ms, .dp-meta .ms { margin-right: 2px; font-size: 12px; line-height: inherit; color: inherit; vertical-align: -2px; }
+.dp-day .ms, .dp-parts .ms { margin-right: 2px; font-size: 12px; line-height: inherit; color: inherit; vertical-align: -2px; }
 .dp-day span.low { font-weight: 600; color: var(--z-green-deep); }
 .dp-day:hover { background: var(--z-purple-50); }
 .dp-day.in { background: var(--z-purple-100); }
 .dp-day.in b { font-weight: 600; }
 .dp-day.sel { background: var(--z-purple); }
 .dp-day.sel b, .dp-day.sel span { font-weight: 600; color: var(--z-white); }
-.dp-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; }
-.dp-legend { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
-.dp-low { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--z-green-deep); }
-.dp-low i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.dp-foot .dp-cta { height: 40px; min-width: 120px; margin-left: auto; padding: 8px 24px; font-size: 16px; }
 .dp-cta:disabled { background: var(--z-bg); color: var(--z-muted); cursor: default; }
-/* The season's highlights, inside the card: plain tiles, not cards in a card */
-.dp > .dp-high-head { padding: 4px 4px 0; margin-bottom: -4px; }
-.dp-high { display: flex; flex-direction: column; gap: 12px; padding: 0 4px 4px; }
-.dp-high-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.dp-high-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* Places for the season: a row that scrolls sideways, three and a bit in view */
-.dp-spots { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -16px -4px; padding: 0 16px 4px; scroll-padding: 0 16px; }
+/* The season's places, under a divider: plain tiles in a row that scrolls sideways, three and a bit in view */
+.dp-high { display: flex; flex-direction: column; gap: 12px; padding-top: 20px; border-top: 1px solid var(--z-line); }
+.dp-high-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dp-spots { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -20px; padding: 0 20px; scroll-padding: 0 20px; }
 .dp-spots .loc-card { flex: none; width: calc((100% - 36px) / 3.3); min-width: 132px; scroll-snap-align: start; }
-.dp-high-head b { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
-.dp-high-head span { font-size: 14px; line-height: 1.4; color: var(--z-muted); }
+.dp-spots .loc-card .ph { height: 122px; }
 .dp-high .loc-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
 .dp-high .save-btn { top: 6px; right: 6px; }
-.dp-done { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
-.dp-done > .ms { font-size: 20px; color: var(--z-purple); }
-.dp-done > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.dp-done b { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
-.dp-done span:not(.ms) { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--z-muted); }
 /* In a narrow chat column the prices drop a size so every line still fits a day */
 @container (max-width: 400px) {
+  .dp-sum { grid-template-columns: minmax(0, 1fr); }
+  .dp-total, .dp-parts { grid-column: 1; justify-self: start; }
+  .dp-toggle { order: 1; }
   .dp-day span, .dp-season span { font-size: 11px; }
   .dp-day b { font-size: 13px; }
   .dp-grid { gap: 1px; }
@@ -650,8 +641,9 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 /* The same picker in a modal, opened from the trip's date button */
 .date-modal { position: relative; width: min(660px, 100%); max-height: 100%; overflow-y: auto; background: var(--z-white); border-radius: var(--z-r-20); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
 .date-modal .dp { padding: 24px; border: 0; border-radius: 0; }
-.date-modal .dp-pick { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .date-modal .dp-sum { padding-right: 44px; }
+.dp-foot { display: flex; justify-content: flex-end; }
+.dp-foot .dp-cta { height: 40px; min-width: 120px; padding: 8px 24px; font-size: 16px; }
 .dm-close { position: absolute; right: 12px; top: 12px; }
 .loc-card .ph { width: 100%; height: 104.5px; border-radius: var(--z-r-12); }
 .loc-card b { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }

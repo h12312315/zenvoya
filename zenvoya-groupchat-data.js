@@ -508,6 +508,6 @@ function datesMsg({ cities, mode, then, nights = 7, season, unsure }) {
   return {
     from: 'zoya',
     text: `${lead} Here are the lowest-price dates for ${span}, flights and stay together.`,
-    dates: { cities, mode, then, mi: pick.mi, start: pick.start, end: pick.end, nights: pick.nights, open: false, show: { total: true, flights: false, stays: false }, done: false },
+    dates: { cities, mode, then, mi: pick.mi, start: pick.start, end: pick.end, nights: pick.nights, open: false, show: { total: true, flights: false, stays: false } },
   };
 }
