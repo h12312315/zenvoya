@@ -433,8 +433,8 @@ function msgHTML(m, i, chat) {
 /* The date picker: season switch, a month of estimated prices, and the chosen range. Zoya sends it in the
    chat when a request names a place but no dates, and the trip's date button opens the same picker in a modal. */
 const DP_COPY = {
-  fares: { sub: 'Pick a season, then choose your departure and return.', next: 'Choose return date' },
-  stays: { sub: 'Pick a season, then choose your check-in and check-out.', next: 'Choose check-out date' },
+  fares: { next: 'Choose return date' },
+  stays: { next: 'Choose check-out date' },
 };
 const DP_SHOW = [['total', 'Total', ''], ['flights', 'Flights', 'flight'], ['stays', 'Stays', 'hotel']];
 /* The picker. It opens as a summary of the chosen dates: Zoya's lowest-price pick to begin with, under a
@@ -487,7 +487,6 @@ function pickerHTML(dp, key, extra = '') {
         dp.show.stays ? `<span class="${st.low ? 'low' : ''}">${ic('hotel')}${money(lo)}~</span>` : ''}</button>`;
     };
     cal = `<div class="dp-more" id="dpCal${key}">
-      <p class="dp-hint">${copy.sub}</p>
       <div class="dp-seasons" role="group" aria-label="Season">${SEASONS.map(s => `<button class="dp-season ${s === season ? 'active' : ''}" data-act="dp-season" ${at} data-season="${s.id}" aria-pressed="${s === season}"><b>${s.name}</b><span>from ${money(dpBest(city, s.id, nights).cost)}</span></button>`).join('')}</div>
       <div class="dp-month">
         <b>${title}</b>

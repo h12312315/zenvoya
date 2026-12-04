@@ -587,9 +587,8 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-parts { grid-area: 2 / 2; justify-self: end; }
 /* The parts show only their icons; the words stay for screen readers */
 .dp-parts .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* The calendar, unfolded */
-.dp-more { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--z-line); }
-.dp-hint { font-size: 14px; line-height: 1.4; color: var(--z-muted); }
+/* The calendar, unfolded: its own box, season tabs and all */
+.dp-more { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding: 4px 16px 16px; border: 1px solid var(--z-line); border-radius: var(--z-r-12); }
 .dp-seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--z-line); }
 .dp-season { display: flex; flex-direction: column; align-items: center; padding: 10px 4px 8px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: var(--z-r-8) var(--z-r-8) 0 0; color: var(--z-ink); }
 .dp-season b { font-size: 14px; font-weight: 400; line-height: 20px; }
