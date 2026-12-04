@@ -450,26 +450,26 @@ function pickerHTML(dp, key, extra = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights;
   const season = seasonOf(dp.mi), from = d => { const dt = dayDate(d); return seasonOf(dt.getUTCFullYear() * 12 + dt.getUTCMonth()); };
-  /* Top line: the length and why these dates. Then the dates beside their total, and under those the
-     button that unfolds the calendar beside the flight and stay parts of the total. */
+  /* Two lines: the dates beside their total, then the length and why these dates beside the flight and stay
+     parts of the total. "Other" (dates) unfolds the calendar; it sits to the right of both lines. */
   const open = modal || dp.open;
-  const toggle = modal ? '' : `<button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>`;
+  const toggle = modal ? '' : `<button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}" aria-label="Other dates">Other${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>`;
   let sum, best = false;
   if (ranged) {
     const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start);
     best = dpBest(city, at0.id, nights).start === dp.start;
     sum = `<div class="dp-sum">
-        <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price in ${at0.name.toLowerCase()}</em>` : `<span>${at0.name}</span>`}</div>
         <h3 id="dpTitle${key}">${dpRange(dp.start, dp.end)}</h3>
         <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
         ${toggle}
-        <span class="dp-parts"><span>${ic('flight')}Flights ${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}Stays ${money(est.stay[0])}~</span></span>
+        <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price in ${at0.name.toLowerCase()}</em>` : `<span>${at0.name}</span>`}</div>
+        <span class="dp-parts"><span>${ic('flight')}<span class="w">Flights </span>${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}<span class="w">Stays </span>${money(est.stay[0])}~</span></span>
       </div>`;
   } else {
     sum = `<div class="dp-sum">
-        <div class="dp-meta"><span>${copy.next}</span></div>
         <h3 id="dpTitle${key}">${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3>
         ${toggle}
+        <div class="dp-meta"><span>${copy.next}</span></div>
       </div>`;
   }
   const head = modal ? '' : `<b class="dp-head">${best ? 'Suggested plan' : 'Your plan'}</b>`;
