@@ -481,10 +481,12 @@ const SEASON_GUIDE = {
     fall: ['The northern lights are back from September, with fewer visitors.', ['aurora', 'gullfoss', 'bluelagoon']],
     winter: ['The darkest months are peak aurora season. Bring warm layers.', ['aurora', 'bluelagoon', 'gullfoss']] },
 };
-/* Three places for the season, drawn in turn from each city in the request */
-function seasonPicks(cities, seasonId) {
-  const lists = cities.map(c => SEASON_GUIDE[c][seasonId][1].map(placeById)), out = [];
-  for (let i = 0; i < 3; i++) lists.forEach(l => { if (out.length < 3 && l[i] && !out.includes(l[i])) out.push(l[i]); });
+/* Places for the season's carousel, drawn in turn from each city in the request: the season's own picks
+   first, then the rest of what the city has, up to ten */
+function seasonSpots(cities, seasonId) {
+  const lists = cities.map(c => { const picks = SEASON_GUIDE[c][seasonId][1].map(placeById); return [...picks, ...CITIES[c].places.filter(p => !picks.includes(p))]; });
+  const out = [];
+  for (let i = 0; out.length < 10 && lists.some(l => l[i]); i++) lists.forEach(l => { if (out.length < 10 && l[i] && !out.includes(l[i])) out.push(l[i]); });
   return out;
 }
 

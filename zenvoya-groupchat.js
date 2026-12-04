@@ -102,13 +102,18 @@ const state = { page: 'home', chats: [], activeChatId: null, listCollapsed: fals
 function allOpen(n) { return new Set(Array.from({ length: n }, (_, i) => i)); }
 const activeChat = () => state.chats.find(c => c.id === state.activeChatId) || null;
 const chatById = id => state.chats.find(c => c.id === id);
+/* The itinerary's day headings follow the trip's dates ("Wed, May 5"). A function declaration so the seed can use it. */
+function dateItinerary(trip) {
+  trip.itin.forEach((d, i) => { d.label = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayDate(trip.start + i).getUTCDay()]}, ${dpOne(trip.start + i)}`; });
+  return trip;
+}
 function tripOf(chat, cityId) {
-  return chat.tripState[cityId] || (chat.tripState[cityId] = {
+  return chat.tripState[cityId] || (chat.tripState[cityId] = dateItinerary({
     cityId, members: [...chat.members], days: CITIES[cityId].days, budget: 5000,
     start: dpBest(cityId, SEASON_GUIDE[cityId].best, CITIES[cityId].days - 1).start,   /* Zoya's lowest-price pick, until the dates are changed */
     itin: planItinerary(CITIES[cityId], CITIES[cityId].days, 5000), open: allOpen(CITIES[cityId].days), filter: 'all',
     saved: new Set(CITIES[cityId].places.filter(p => !p.extra).map(p => p.id)),
-  });
+  }));
 }
 const allTrips = () => state.chats.flatMap(c => c.trips.map(cityId => ({ chat: c, city: CITIES[cityId] })));
 
@@ -433,7 +438,7 @@ const DP_COPY = {
 };
 const DP_SHOW = [['total', 'Total', ''], ['flights', 'Flights', 'flight'], ['stays', 'Stays', 'hotel']];
 /* The picker. It opens as a summary of the chosen dates: Zoya's lowest-price pick to begin with, its total
-   and the flight and stay parts, in a raised card of its own. "Other dates" unfolds the calendar under it: a season switch,
+   under a "Suggested plan" heading, in a raised card of its own. "Other dates" unfolds the calendar under it: a season switch,
    checkboxes for which prices each day shows (total, flights, stays; any mix), and the month.
    A day's total is what a trip of the current length costs if it starts that day; stays are "from" prices
    in tens ("$210~"), so totals are too. dp.mode ('fares' | 'stays') only changes the wording.
@@ -443,29 +448,30 @@ function pickerHTML(dp, key, extra = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights;
   const season = seasonOf(dp.mi), from = d => { const dt = dayDate(d); return seasonOf(dt.getUTCFullYear() * 12 + dt.getUTCMonth()); };
-  /* One line: the dates, their total, and the buttons. Under it, the length and the two parts of the total. */
+  /* Top line: the length and why these dates. Then the dates and their total. Then the buttons.
+     The flight and stay parts of the total only show once the calendar is open. */
   const open = modal || dp.open;
   const cta = `<button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Select' : copy.next}</button>`;
-  const actions = modal ? '' : `<span class="dp-actions">
+  const actions = modal ? '' : `<div class="dp-actions">
       ${open ? '' : cta}
       <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
-    </span>`;
-  let sum;
+    </div>`;
+  let sum, best = false;
   if (ranged) {
-    const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start), best = dpBest(city, at0.id, nights).start === dp.start;
-    sum = `<div class="dp-sum">
+    const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start);
+    best = dpBest(city, at0.id, nights).start === dp.start;
+    sum = `<div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price in ${at0.name.toLowerCase()}</em>` : `<span>${at0.name}</span>`}${open ? `<i class="dot s3"></i><span>${ic('flight')}Flights ${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}Stays ${money(est.stay[0])}~</span>` : ''}</div>
+      <div class="dp-sum">
         <h3 id="dpTitle${key}">${dpRange(dp.start, dp.end)}</h3>
         <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
-        ${actions}
       </div>
-      <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price in ${at0.name.toLowerCase()}</em>` : `<span>${at0.name}</span>`}<i class="dot s3"></i><span>${ic('flight')}Flights ${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}Stays ${money(est.stay[0])}~</span></div>`;
+      ${actions}`;
   } else {
-    sum = `<div class="dp-sum">
-        <h3 id="dpTitle${key}">${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3>
-        ${actions}
-      </div>
-      <div class="dp-meta"><span>${copy.next}</span></div>`;
+    sum = `<div class="dp-meta"><span>${copy.next}</span></div>
+      <div class="dp-sum"><h3 id="dpTitle${key}">${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3></div>
+      ${actions}`;
   }
+  const head = modal ? '' : `<div class="dp-high-head"><b>${best ? 'Suggested plan' : 'Your plan'}</b><span>${best ? 'The best-value dates I found for flights and a stay.' : 'Your dates, priced for flights and a stay.'}</span></div>`;
   let cal = '';
   if (open) {
     const mo = dpMonth(city, 'fares', dp.mi), stays = dpMonth(city, 'stays', dp.mi).days, totals = dpTotals(city, dp.mi, nights), title = `${MONTHS[mo.m]} ${mo.y}`;
@@ -502,6 +508,7 @@ function pickerHTML(dp, key, extra = '') {
     </div>`;
   }
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
+      ${head}
       <div class="dp-pick">${sum}${cal}</div>
       ${extra}
     </section>`;
@@ -519,8 +526,14 @@ function datesHTML(m, i, chat, text) {
   const guide = SEASON_GUIDE[dp.cities[0]][season.id][0];
   return `<div class="flights dp-wrap" data-dp="${i}">${text}
     ${pickerHTML(dp, i, `<div class="dp-high">
-      <div class="dp-high-head"><b>${season.name}${where ? ' in ' + where : ' highlights'}</b><span>${guide}</span></div>
-      <div class="loc-grid chat-spots">${seasonPicks(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
+      <div class="dp-high-top">
+        <div class="dp-high-head"><b>${season.name}${where ? ' in ' + where : ' highlights'}</b><span>${guide}</span></div>
+        <span class="hb-nav">
+          <button class="hb-arrow" data-act="dp-spots" data-msg="${i}" data-d="-1" aria-label="Earlier places">${ic('chevron_left')}</button>
+          <button class="hb-arrow" data-act="dp-spots" data-msg="${i}" data-d="1" aria-label="More places">${ic('chevron_right')}</button>
+        </span>
+      </div>
+      <div class="dp-spots no-bar" data-season="${season.id}">${seasonSpots(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
     </div>`)}
   </div>`;
 }
@@ -530,7 +543,14 @@ const dpRoot = key => $(key === 'trip' ? '#dateModal' : `[data-dp="${key}"]`);
 /* Redraw one picker in place, so the rest of the chat (and its scroll position) stays put */
 function renderDates(key, focus) {
   if (key === 'trip') renderDateModal();
-  else { const chat = activeChat(), el = dpRoot(key); if (el) el.outerHTML = msgHTML(chat.messages[+key], +key, chat); }
+  else {
+    const chat = activeChat(), el = dpRoot(key);
+    if (!el) return;
+    const was = el.querySelector('.dp-spots'), left = was ? was.scrollLeft : 0;   /* keep the places carousel where it was, unless the season changed */
+    el.outerHTML = msgHTML(chat.messages[+key], +key, chat);
+    const now = dpRoot(key).querySelector('.dp-spots');
+    if (was && now && was.dataset.season === now.dataset.season) now.scrollLeft = left;
+  }
   const f = focus && dpRoot(key).querySelector(focus);
   if (f) f.focus();
 }
@@ -562,6 +582,7 @@ function setTripDates(dp) {
   if (same) return;
   t.start = dp.start;
   if (t.days !== days) { t.days = days; t.itin = planItinerary(city, days, t.budget); t.open = allOpen(days); t.filter = 'all'; }
+  dateItinerary(t);
   if (state.page === 'chat') renderChatCol();   /* the trip's card in the chat shows its length */
   loadSheet(`Updating ${city.name} to ${dpShort(t.start, tripEnd(t))}`);
 }
@@ -576,6 +597,7 @@ function datesFollowUp(chat, dp) {
     const t = tripOf(chat, id);
     t.start = dp.start;
     if (t.days !== days) { t.days = days; t.itin = planItinerary(CITIES[id], days, t.budget); t.open = allOpen(days); t.filter = 'all'; }
+    dateItinerary(t);
   });
   return { text: `${span} it is. Here are some ideas that you might like:`, cards: dp.cities };
 }
@@ -1080,17 +1102,17 @@ const TAB_BODY = {
 };
 
 /* ───────── Right panel: location drawer ───────── */
-function locSheetHTML(chat, p) {
-  const pl = placeById(p.loc), city = CITIES[pl.city], d = placeDetail(pl), trip = tripOf(chat, p.cityId);
-  const inTrip = trip.saved.has(pl.id);
+/* A place's Overview, Reviews and About tabs: the same in the trip's location view and in the place modal
+   that opens from the chat. cta: a button to end the Overview with, where the view has no footer of its own. */
+function locTabHTML(pl, d, tab, cta = '') {
   const kv = ([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
-  const body = {
+  return {
     Overview: () => `<p class="t16">${pl.desc}</p>
       <div class="hr"></div>
       <div class="kv-block"><h4 class="h16">Plan your visit</h4>${d.visit.map(kv).join('')}</div>
       <div class="hr"></div>
       <div class="kv-block g8"><h4 class="h16">Good to know</h4><p class="t16 muted">${pl.good}</p></div>
-      <button class="btn lg block ${inTrip ? 'secondary' : 'primary'}" data-act="add-to-trip" data-place="${pl.id}">${inTrip ? 'In your itinerary' : 'Add to trip'}</button>`,
+      ${cta}`,
     Reviews: () => `<h4 class="h16">What travelers are saying</h4>
       ${d.reviews.map(r => `<div class="review">
         <div class="review-top"><span class="review-score">${r.score}</span><b>${r.title}</b></div>
@@ -1106,7 +1128,12 @@ function locSheetHTML(chat, p) {
       <div class="hr"></div>
       <div class="kv-block g10"><h4 class="h16">${d.detailsTitle}</h4>${d.details.map(kv).join('')}</div>
       <p class="t16 muted">Example place details · Confirm hours before visiting.</p>`,
-  };
+  }[tab]();
+}
+function locSheetHTML(chat, p) {
+  const pl = placeById(p.loc), city = CITIES[pl.city], d = placeDetail(pl), trip = tripOf(chat, p.cityId);
+  const inTrip = trip.saved.has(pl.id);
+  const cta = `<button class="btn lg block ${inTrip ? 'secondary' : 'primary'}" data-act="add-to-trip" data-place="${pl.id}">${inTrip ? 'In your itinerary' : 'Add to trip'}</button>`;
   return `<div class="sheet-fixed">${handleHTML(p)}</div>
     <div class="sheet-scroll">
       <div class="loc-head">
@@ -1121,7 +1148,7 @@ function locSheetHTML(chat, p) {
         ${placeGridHTML(pl)}
       </div>
       <div class="tabs-bar">${tabsHTML(LOC_TABS, p.locTab, 'loc-tab')}</div>
-      <div class="tab-body loc-body">${body[p.locTab]()}</div>
+      <div class="tab-body loc-body">${locTabHTML(pl, d, p.locTab, cta)}</div>
     </div>`;
 }
 
@@ -1436,11 +1463,16 @@ function renderSpotModal() {
   if (!s) { if (spotMap) { spotMap.remove(); spotMap = null; } el.innerHTML = ''; delete el.dataset.id; return; }
   const pl = placeById(s.id), city = CITIES[pl.city], d = placeDetail(pl), trip = tripOf(activeChat(), s.city), saved = trip.saved.has(pl.id);
   const saveBtn = `<button class="btn lg ${saved ? 'secondary saved' : 'primary'}" data-act="toggle-save" data-place="${pl.id}" data-city="${pl.city}" aria-pressed="${saved}">${ic('bookmark', saved ? 'fill' : '')}${saved ? 'Saved to trip' : 'Save to trip'}</button>`;
-  /* Already open on this spot (e.g. after Save): only the save button changes, so the map isn't rebuilt */
-  if (el.dataset.id === pl.id) { el.querySelector('[data-act=toggle-save]').outerHTML = saveBtn; return; }
+  const tab = s.tab || 'Overview', tabs = tabsHTML(LOC_TABS, tab, 'spot-tab'), body = locTabHTML(pl, d, tab);
+  /* Already open on this spot (after Save, or a tab change): only those parts change, so the map isn't rebuilt */
+  if (el.dataset.id === pl.id) {
+    el.querySelector('[data-act=toggle-save]').outerHTML = saveBtn;
+    if (el.dataset.tab !== tab) { el.dataset.tab = tab; el.querySelector('.sm-tabs').innerHTML = tabs; el.querySelector('.sm-tab').innerHTML = body; el.querySelector('.sm-body').scrollTop = 0; }
+    return;
+  }
+  el.dataset.tab = tab;
   if (spotMap) { spotMap.remove(); spotMap = null; }
   el.dataset.id = pl.id;
-  const kv = ([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   el.innerHTML = `<div class="spot-modal" role="dialog" aria-modal="true" aria-labelledby="smTitle">
     <div class="sm-content">
       <div class="sm-hero">${ph(pl.img, pl.emoji)}</div>
@@ -1448,11 +1480,8 @@ function renderSpotModal() {
         <div class="sm-title"><h3 id="smTitle">${pl.name}</h3><span>${city.flag} ${pl.area}, ${city.name}</span></div>
         ${ratingHTML(+d.rating, '', `<span class="n">${d.count.toLocaleString()} reviews</span>`)}
         <p class="sm-meta">${pl.meta}</p>
-        <p class="t16">${pl.desc}</p>
-        <div class="hr"></div>
-        <div class="kv-block"><h4 class="h16">Plan your visit</h4>${d.visit.map(kv).join('')}</div>
-        <div class="hr"></div>
-        <div class="kv-block g8"><h4 class="h16">Good to know</h4><p class="t16 muted">${pl.good}</p></div>
+        <div class="sm-tabs">${tabs}</div>
+        <div class="sm-tab">${body}</div>
       </div>
       <div class="sm-foot">
         <button class="btn lg secondary" data-act="spot-map">${ic('map')}Open in trip</button>
@@ -1523,6 +1552,7 @@ const ACTIONS = {
   },
   'spot-modal': (d, el) => { state.spot = { id: d.place, city: d.city, from: el }; renderSpotModal(); $('#spotModal .sm-close').focus(); },
   'spot-close': closeSpotModal,
+  'spot-tab': d => { state.spot.tab = d.tab; renderSpotModal(); $('#spotModal .tab.active').focus(); },
   /* Date picker. Each handler changes the message's dates and redraws just that picker. */
   /* A season opens on Zoya's lowest-price pick for it, keeping the length of the current range */
   'dp-season': d => {
@@ -1559,6 +1589,11 @@ const ACTIONS = {
     dp.open = !dp.open;
     dp.mi = Math.max(DP_FIRST, Math.min(DP_LAST, dt.getUTCFullYear() * 12 + dt.getUTCMonth()));
     renderDates(d.msg, '.dp-toggle');
+  },
+  /* Places carousel: move by two tiles */
+  'dp-spots': d => {
+    const t = dpRoot(d.msg).querySelector('.dp-spots'), tile = t.querySelector('.loc-card');
+    t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
   'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },
   'trip-dates': (d, el) => openDateModal(el),
