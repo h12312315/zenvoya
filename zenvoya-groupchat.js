@@ -433,7 +433,7 @@ const DP_COPY = {
 };
 const DP_SHOW = [['total', 'Total', ''], ['flights', 'Flights', 'flight'], ['stays', 'Stays', 'hotel']];
 /* The picker. It opens as a summary of the chosen dates: Zoya's lowest-price pick to begin with, its total
-   and the flight and stay parts. "Select other dates" unfolds the calendar under it: a season switch,
+   and the flight and stay parts, in a raised card of its own. "Other dates" unfolds the calendar under it: a season switch,
    checkboxes for which prices each day shows (total, flights, stays; any mix), and the month.
    A day's total is what a trip of the current length costs if it starts that day; stays are "from" prices
    in tens ("$210~"), so totals are too. dp.mode ('fares' | 'stays') only changes the wording.
@@ -443,31 +443,29 @@ function pickerHTML(dp, key, extra = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights;
   const season = seasonOf(dp.mi), from = d => { const dt = dayDate(d); return seasonOf(dt.getUTCFullYear() * 12 + dt.getUTCMonth()); };
+  /* One line: the dates, their total, and the buttons. Under it, the length and the two parts of the total. */
+  const open = modal || dp.open;
+  const cta = `<button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Select' : copy.next}</button>`;
+  const actions = modal ? '' : `<span class="dp-actions">
+      ${open ? '' : cta}
+      <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
+    </span>`;
   let sum;
   if (ranged) {
-    const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start), top = dpBest(city, at0.id, nights), best = top.start === dp.start;
-    sum = `<div class="dp-when">
-        <span class="dp-eyebrow">${best ? `Best dates<span class="label green">Lowest price in ${at0.name.toLowerCase()}</span>` : 'Your dates'}</span>
+    const est = dpEstimate(city, dp.start, dp.end), at0 = from(dp.start), best = dpBest(city, at0.id, nights).start === dp.start;
+    sum = `<div class="dp-sum">
         <h3 id="dpTitle${key}">${dpRange(dp.start, dp.end)}</h3>
-        <span class="dp-sub">${plural(nights, 'night')}<i class="dot s3"></i>${at0.name}</span>
+        <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
+        ${actions}
       </div>
-      <div class="dp-price">
-        <span class="dp-total"><b>${money(est.total[0])}~</b><span>total / person</span></span>
-        <span class="dp-parts"><span>${ic('flight')}Flights ${money(est.fare)}</span><span>${ic('hotel')}Stays ${money(est.stay[0])}~</span></span>
-      </div>`;
+      <div class="dp-meta"><span>${plural(nights, 'night')}</span><i class="dot s3"></i>${best ? `<em>Lowest price in ${at0.name.toLowerCase()}</em>` : `<span>${at0.name}</span>`}<i class="dot s3"></i><span>${ic('flight')}Flights ${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}Stays ${money(est.stay[0])}~</span></div>`;
   } else {
-    sum = `<div class="dp-when">
-        <span class="dp-eyebrow">Your dates</span>
+    sum = `<div class="dp-sum">
         <h3 id="dpTitle${key}">${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}</h3>
-        <span class="dp-sub">${copy.next}</span>
-      </div>`;
+        ${actions}
+      </div>
+      <div class="dp-meta"><span>${copy.next}</span></div>`;
   }
-  const open = modal || dp.open;
-  const cta = `<button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Use these dates' : copy.next}</button>`;
-  const actions = modal ? '' : `<div class="dp-actions">
-      ${open ? '' : cta}
-      <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">${open ? 'Hide calendar' : 'Select other dates'}${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
-    </div>`;
   let cal = '';
   if (open) {
     const mo = dpMonth(city, 'fares', dp.mi), stays = dpMonth(city, 'stays', dp.mi).days, totals = dpTotals(city, dp.mi, nights), title = `${MONTHS[mo.m]} ${mo.y}`;
@@ -504,8 +502,8 @@ function pickerHTML(dp, key, extra = '') {
     </div>`;
   }
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
-      <div class="dp-sum">${sum}</div>
-      ${actions}${cal}${extra}
+      <div class="dp-pick">${sum}${cal}</div>
+      ${extra}
     </section>`;
 }
 /* In the chat: Zoya's line, then one card with the picker and a few things to do that season. Once the
