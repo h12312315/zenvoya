@@ -569,13 +569,10 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
    One card: Zoya's date options (and the calendar, unfolded), a divider, the season's places, then the
    button that opens the plan. */
 .dp-wrap { gap: 16px; }
-.dp { container: dp / inline-size; display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
+.dp { display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
 /* With the calendar unfolded, the card grows past the chat column (when the chat has the room) so two months sit side by side */
-.chat-page:not(.has-panel) .msgs { container: msgs / inline-size; }
-@container msgs (min-width: 720px) {
-  .dp-wrap > .dp.open { align-self: center; width: min(920px, 100cqw - 16px); }
-}
-.dp-pick { display: flex; flex-direction: column; gap: 12px; }
+.msgs { container: msgs / inline-size; }
+.dp-pick { position: relative; display: flex; flex-direction: column; gap: 12px; }
 .dp-head { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
 /* Zoya's options: one tile each, the chosen one outlined */
 .dp-opts { display: flex; flex-direction: column; gap: 8px; }
@@ -604,6 +601,9 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-more { container: dpmore / inline-size; display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding: 16px; border: 1px solid var(--z-line); border-radius: var(--z-r-12); }
 .dp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dp-months { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+/* In the chat it drops down from "Other" over the rest of the card, centred on it and as wide as the chat
+   allows, so the card keeps its width */
+.dp-wrap .dp-more { position: absolute; z-index: 20; top: calc(100% + 8px); left: 50%; width: min(880px, 100cqw - 16px); margin: 0; transform: translateX(-50%); background: var(--z-white); border-radius: var(--z-r-16); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18); }
 @container dpmore (min-width: 720px) {
   .dp-months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .dp-months .dp-day span { font-size: 11px; }
@@ -645,7 +645,7 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-high .loc-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
 .dp-high .save-btn { top: 6px; right: 6px; }
 /* In a narrow chat column the prices drop a size so every line still fits a day */
-@container dp (max-width: 400px) {
+@container msgs (max-width: 440px) {   /* a card under about 400px wide */
   .dp-sum { grid-template-columns: minmax(0, 1fr); }
   .dp-dates, .dp-meta, .dp-total, .dp-parts { grid-area: auto; justify-self: start; }
   .dp-meta { order: 1; } .dp-total { order: 2; margin-top: 6px; } .dp-parts { order: 3; }

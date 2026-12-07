@@ -444,7 +444,8 @@ const dpLeft = n => Math.max(DP_FIRST, Math.min(DP_LAST - 1, dpMiOf(n)));   /* t
    for, under "Suggested plan"; one is chosen (the lowest, to begin with). Each shows its total, and under it
    the flight fare and the stay as a nightly rate times the nights. "Other" unfolds the calendar under them:
    checkboxes for which prices each day shows (total, flights, stays; any mix) and two months side by side
-   (one above the other where there is no room), so a range can cross from one month into the next. Dates
+   (one above the other where there is no room), so a range can cross from one month into the next. In the
+   chat it is a dropdown over the card; in the trip's modal it sits in place. Dates
    chosen there show as "Your dates" above the options. "See plan details" at the bottom opens the plan.
    A day's total is what a trip of the current length costs if it starts that day; stays are "from" prices
    in tens ("$210~"), so totals are too. dp.mode ('fares' | 'stays') only changes the wording.
@@ -1582,6 +1583,7 @@ const ACTIONS = {
     dp.open = !dp.open;
     dp.mi = dpLeft(dp.start);
     renderDates(d.msg, '.dp-toggle');
+    if (dp.open && d.msg !== 'trip') dpRoot(d.msg).querySelector('.dp-toggle').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });   /* room below for the dropdown */
   },
   /* Places carousel: move by two tiles */
   'dp-spots': d => {
@@ -1713,7 +1715,19 @@ document.addEventListener('click', e => {
   if (state.pop && !e.target.closest('#pop') && !(t && t.dataset.act === 'pop')) closePop();
   if (state.cartOpen && !e.target.closest('#cart') && !(t && ['cart', 'flight-select'].includes(t.dataset.act))) { state.cartOpen = false; renderCart(); }
   if (t && ACTIONS[t.dataset.act]) ACTIONS[t.dataset.act](t.dataset, t, e);
+  closeDatesOutside(e.target);
 });
+/* The calendar dropdown in the chat closes on a click anywhere but in it or on its button. (The target may
+   have been redrawn by now; its old ancestors still say where it was.) */
+function closeDatesOutside(target) {
+  const chat = activeChat();
+  if (!chat || state.page !== 'chat') return;
+  chat.messages.forEach((m, i) => {
+    if (!m.dates || !m.dates.open || target.closest(`#dpCal${i}, [data-act="dp-toggle"][data-msg="${i}"]`)) return;
+    m.dates.open = false;
+    renderDates(i);
+  });
+}
 
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -1762,6 +1776,10 @@ document.addEventListener('keydown', e => {
   else if (state.spot) closeSpotModal();
   else if (state.pop) closePop();
   else if (state.cartOpen) { state.cartOpen = false; renderCart(); }
+  else {   /* an open calendar dropdown in the chat */
+    const chat = activeChat(), i = chat && state.page === 'chat' ? chat.messages.findIndex(m => m.dates && m.dates.open) : -1;
+    if (i >= 0) { chat.messages[i].dates.open = false; renderDates(i, '.dp-toggle'); }
+  }
 });
 
 /* Drawer handle: click toggles, drag follows the pointer then snaps */
