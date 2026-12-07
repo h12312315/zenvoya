@@ -173,7 +173,8 @@ const planRowHTML = t => {
 /* note: booking details shown on the same row, after the labels */
 const labelsHTML = (labels, note = '') => labels.length ? `<div class="flight-labels">${labels.map(l => `<span class="label ${(l === 'Best' || l === 'In cart') ? 'blue' : 'green'}">${l === 'Booked' ? ic('check') : ''}${l}</span>`).join('')}${note ? `<span class="label-note">${note}</span>` : ''}</div>` : '';
 
-function flightItemHTML(f, city, { tag = 'div', attrs = '', selected = false, details = false, note = '' } = {}) {
+/* from: the origin's code. oneway: the outbound leg only. sub: what the price covers. */
+function flightItemHTML(f, city, { tag = 'div', attrs = '', selected = false, details = false, note = '', from = 'JFK', oneway = false, sub = 'Round trip' } = {}) {
   const line = n => `<span class="fl-line"><i class="end"></i>${n === 2 ? '<i class="stop" style="left:22px"></i><i class="stop" style="left:44px"></i>' : n === 1 ? '<i class="stop" style="left:33px"></i>' : ''}<i class="end r"></i></span>`;
   const leg = (l, from, to) => `<div class="flight-leg">${airLogo()}<div>
       <div class="flight-times"><span>${l.dep}</span>${line(l.stops)}<span>${l.arr}<sup>+1</sup></span></div>
@@ -183,9 +184,9 @@ function flightItemHTML(f, city, { tag = 'div', attrs = '', selected = false, de
   return `<${tag} class="flight-item ${selected ? 'selected' : ''}" ${attrs}>
     ${labelsHTML(f.labels, note)}
     <div class="flight-main">
-      <div class="flight-legs">${leg(f.out, 'JFK', city.code)}${leg(f.back, city.code, 'JFK')}</div>
-      <div class="flight-durs">${dur(f.out)}${dur(f.back)}</div>
-      <div class="flight-price"><div class="p"><b>${f.price}</b><span>Round trip</span></div>${details ? `<span class="details">Details${ic('chevron_right')}</span>` : ''}</div>
+      <div class="flight-legs">${leg(f.out, from, city.code)}${oneway ? '' : leg(f.back, city.code, from)}</div>
+      <div class="flight-durs">${dur(f.out)}${oneway ? '' : dur(f.back)}</div>
+      <div class="flight-price"><div class="p"><b>${f.price}</b><span>${sub}</span></div>${details ? `<span class="details">Details${ic('chevron_right')}</span>` : ''}</div>
     </div>
   </${tag}>`;
 }
@@ -248,12 +249,13 @@ function renderAttach(id) {
 }
 
 /* ───────── App render ───────── */
-const TITLES = { home: 'Home', chat: 'Your chats', shop: 'Shop', trips: 'Your trips', friends: 'Friends', trip: 'Trip details' };
-let tripMap = null, tripMarkers = {}, homeMap = null;
+const TITLES = { home: 'Home', chat: 'Your chats', shop: 'Booking', trips: 'Your trips', friends: 'Friends', trip: 'Trip details' };
+let tripMap = null, tripMarkers = {}, homeMap = null, shopMap = null, shopPins = {};
 
 function destroyMaps() {
   if (tripMap) { tripMap.remove(); tripMap = null; tripMarkers = {}; }
   if (homeMap) { homeMap.remove(); homeMap = null; }
+  if (shopMap) { shopMap.remove(); shopMap = null; shopPins = {}; }
 }
 
 function render() {
@@ -440,6 +442,53 @@ const DP_COPY = {
 const DP_SHOW = [['total', 'Total', ''], ['flights', 'Flights', 'flight'], ['stays', 'Stays', 'hotel']];
 const dpMiOf = n => { const dt = dayDate(n); return dt.getUTCFullYear() * 12 + dt.getUTCMonth(); };
 const dpLeft = n => Math.max(DP_FIRST, Math.min(DP_LAST - 1, dpMiOf(n)));   /* the calendar's left month, so both months fit the window */
+/* The calendar: a bar with which prices each day shows (checkboxes) and the month arrows, then two months
+   side by side (one above the other where there is no room). dp.only limits the kinds of price to some of
+   total, flights and stays (a flight search shows fares only, an activity search none); with one kind the
+   checkboxes give way to a note saying what the prices are. No city, no prices. A day's total is what a trip
+   of the current length costs if it starts that day. foot: anything under the months. */
+const DP_NOTE = { flights: ['flight', 'Flight prices, per person'], stays: ['hotel', 'Nightly rates, from'] };
+function dpCalHTML(dp, key, foot = '') {
+  const city = dp.cities[0], at = `data-msg="${key}"`, ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights;
+  const kinds = city ? DP_SHOW.filter(([k]) => !dp.only || dp.only.includes(k)) : [];
+  const on = k => kinds.some(([x]) => x === k) && dp.show[k], lines = kinds.filter(([k]) => dp.show[k]).length;
+  const monthHTML = mi => {
+    const mo = dpMonth(city || 'paris', 'fares', mi), title = `${MONTHS[mo.m]} ${mo.y}`;
+    const has = k => kinds.some(([x]) => x === k);
+    const stays = has('stays') && dpMonth(city, 'stays', mi).days, totals = has('total') && dpTotals(city, mi, nights);
+    const dayHTML = (x, k) => {
+      const st = stays && stays[k], tt = totals && totals[k], lo = st && dpStayRange(st.price)[0];
+      const edge = x.n === dp.start ? 'sel start' : x.n === dp.end ? 'sel end' : ranged && x.n > dp.start && x.n < dp.end ? 'in' : '';
+      const say = [dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }),
+        tt && `total from ${money(tt.total)} for ${plural(nights, 'night')}${tt.low ? ', lower total' : ''}`,
+        has('flights') && `flights ${money(x.price)}${x.low ? ', lower fare' : ''}`,
+        st && `stays from ${money(lo)} a night${st.low ? ', lower rate' : ''}`].filter(Boolean).join(', ');
+      return `<button class="dp-day ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b>${
+        on('total') ? `<span class="${tt.low ? 'low' : ''}">${money(tt.total)}~</span>` : ''}${
+        on('flights') ? `<span class="${x.low ? 'low' : ''}">${ic('flight')}${money(x.price)}</span>` : ''}${
+        on('stays') ? `<span class="${st.low ? 'low' : ''}">${ic('hotel')}${money(lo)}~</span>` : ''}</button>`;
+    };
+    return `<div class="dp-cal">
+        <b class="dp-mtitle">${title}</b>
+        <div class="dp-grid dp-dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div>
+        <div class="dp-grid lines-${lines}" role="group" aria-label="${title}">${'<span></span>'.repeat(mo.lead)}${mo.days.map(dayHTML).join('')}</div>
+      </div>`;
+  };
+  const note = kinds.length > 1 ? `<div class="dp-show" role="group" aria-label="Prices to show on each day"><span>Show</span>${kinds.map(([k, label, icon]) => `<button class="dp-check" role="checkbox" aria-checked="${dp.show[k]}" data-act="dp-show" ${at} data-k="${k}"><span class="cb ${dp.show[k] ? 'on' : ''}">${ic('check')}</span>${icon ? ic(icon) : ''}${label}</button>`).join('')}</div>`
+    : kinds.length ? `<span class="dp-note">${ic(DP_NOTE[kinds[0][0]][0])}${DP_NOTE[kinds[0][0]][1]}</span>`
+    : !city && dp.only && dp.only.length ? `<span class="dp-note">Choose a destination to see prices</span>` : '<span></span>';
+  return `<div class="dp-more" id="dpCal${key}">
+      <div class="dp-bar">
+        ${note}
+        <span class="dp-nav">
+          <button data-act="dp-month" ${at} data-d="-1" aria-label="Previous month" ${dp.mi <= DP_FIRST ? 'disabled' : ''}>${ic('chevron_left')}</button>
+          <button data-act="dp-month" ${at} data-d="1" aria-label="Next month" ${dp.mi >= DP_LAST - 1 ? 'disabled' : ''}>${ic('chevron_right')}</button>
+        </span>
+      </div>
+      <div class="dp-months">${monthHTML(dp.mi)}${monthHTML(dp.mi + 1)}</div>
+      ${foot}
+    </div>`;
+}
 /* The picker. In the chat it opens as Zoya's three lowest-price options for the season and length asked
    for, under "Suggested plan"; one is chosen (the lowest, to begin with). Each shows its total, and under it
    the flight fare and the stay as a nightly rate times the nights. Under them, anything extra (activities
@@ -467,38 +516,7 @@ function pickerHTML(dp, key, extra = '') {
   };
   const startOnly = h3 => `${h3 ? `<h3 class="dp-dates" id="dpTitle${key}">` : '<span class="dp-dates">'}${ic('calendar_today')}${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}${h3 ? '</h3>' : '</span>'}
       <span class="dp-meta"><span>${copy.next}</span></span>`;
-  let cal = '';
-  if (open) {
-    const lines = DP_SHOW.filter(([k]) => dp.show[k]).length;
-    const monthHTML = mi => {
-      const mo = dpMonth(city, 'fares', mi), stays = dpMonth(city, 'stays', mi).days, totals = dpTotals(city, mi, nights), title = `${MONTHS[mo.m]} ${mo.y}`;
-      const dayHTML = (x, k) => {
-        const st = stays[k], tt = totals[k], [lo] = dpStayRange(st.price);
-        const edge = x.n === dp.start ? 'sel start' : x.n === dp.end ? 'sel end' : ranged && x.n > dp.start && x.n < dp.end ? 'in' : '';
-        const say = `${dayDate(x.n).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}, total from ${money(tt.total)} for ${plural(nights, 'night')}${tt.low ? ', lower total' : ''}, flights ${money(x.price)}${x.low ? ', lower fare' : ''}, stays from ${money(lo)} a night${st.low ? ', lower rate' : ''}`;
-        return `<button class="dp-day ${edge}" data-act="dp-day" ${at} data-n="${x.n}" aria-pressed="${edge.startsWith('sel')}" aria-label="${say}"><b>${x.d}</b>${
-          dp.show.total ? `<span class="${tt.low ? 'low' : ''}">${money(tt.total)}~</span>` : ''}${
-          dp.show.flights ? `<span class="${x.low ? 'low' : ''}">${ic('flight')}${money(x.price)}</span>` : ''}${
-          dp.show.stays ? `<span class="${st.low ? 'low' : ''}">${ic('hotel')}${money(lo)}~</span>` : ''}</button>`;
-      };
-      return `<div class="dp-cal">
-          <b class="dp-mtitle">${title}</b>
-          <div class="dp-grid dp-dow" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<span>${d}</span>`).join('')}</div>
-          <div class="dp-grid lines-${lines}" role="group" aria-label="${title}">${'<span></span>'.repeat(mo.lead)}${mo.days.map(dayHTML).join('')}</div>
-        </div>`;
-    };
-    cal = `<div class="dp-more" id="dpCal${key}">
-      <div class="dp-bar">
-        <div class="dp-show" role="group" aria-label="Prices to show on each day"><span>Show</span>${DP_SHOW.map(([k, label, icon]) => `<button class="dp-check" role="checkbox" aria-checked="${dp.show[k]}" data-act="dp-show" ${at} data-k="${k}"><span class="cb ${dp.show[k] ? 'on' : ''}">${ic('check')}</span>${icon ? ic(icon) : ''}${label}</button>`).join('')}</div>
-        <span class="dp-nav">
-          <button data-act="dp-month" ${at} data-d="-1" aria-label="Previous month" ${dp.mi <= DP_FIRST ? 'disabled' : ''}>${ic('chevron_left')}</button>
-          <button data-act="dp-month" ${at} data-d="1" aria-label="Next month" ${dp.mi >= DP_LAST - 1 ? 'disabled' : ''}>${ic('chevron_right')}</button>
-        </span>
-      </div>
-      <div class="dp-months">${monthHTML(dp.mi)}${monthHTML(dp.mi + 1)}</div>
-      ${modal ? `<footer class="dp-foot"><button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Select' : copy.next}</button></footer>` : ''}
-    </div>`;
-  }
+  const cal = open ? dpCalHTML(dp, key, modal ? `<footer class="dp-foot"><button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Select' : copy.next}</button></footer>` : '') : '';
   let top;
   if (modal) top = `<div class="dp-sum">${ranged ? sumIn(dp.start, dp.end, `<span>${seasonOf(dpMiOf(dp.start)).name}</span>`, true) : startOnly(true)}</div>`;
   else {
@@ -545,12 +563,13 @@ function datesHTML(m, i, chat, text) {
     </div>`)}
   </div>`;
 }
-/* key is a chat message index, or 'trip' for the picker in the trip's date modal */
-const dpOf = key => (key === 'trip' ? state.dateModal.dp : activeChat().messages[+key].dates);
-const dpRoot = key => $(key === 'trip' ? '#dateModal' : `[data-dp="${key}"]`);
+/* key is a chat message index, 'trip' for the trip's date modal, or 'shop' for the Booking page's open date field */
+const dpOf = key => (key === 'trip' ? state.dateModal.dp : key === 'shop' ? calOf(state.shop.cal) : activeChat().messages[+key].dates);
+const dpRoot = key => $(key === 'trip' ? '#dateModal' : key === 'shop' ? '#page' : `[data-dp="${key}"]`);
 /* Redraw one picker in place, so the rest of the chat (and its scroll position) stays put */
 function renderDates(key, focus) {
   if (key === 'trip') renderDateModal();
+  else if (key === 'shop') renderShop();
   else {
     const chat = activeChat(), el = dpRoot(key);
     if (!el) return;
@@ -1303,10 +1322,6 @@ function renderTrips() {
   </div></div>`;
 }
 
-function renderShop() {
-  $('#page').innerHTML = `<div class="plain-page"><div class="plain-card"><div class="blank">${zoyaSVG()}<h2>Shop isn’t designed yet</h2><p>This prototype covers Home, Chat, trips and flights. Ask Zoya for flights or stays to fill your cart.</p><button class="btn primary" style="padding:8px 16px" data-act="new-chat">Start a chat</button></div></div></div>`;
-}
-
 const PAGES = {
   home: { shell: homeHTML, mount: mountHome },
   chat: { shell: chatShellHTML, render: renderChatPage },
@@ -1582,6 +1597,7 @@ const ACTIONS = {
   },
   /* First click starts a range, a later day ends it; anything else starts over from that day */
   'dp-day': d => {
+    if (d.msg === 'shop') return shopDay(+d.n);
     const dp = dpOf(d.msg), n = +d.n;
     if (dp.end == null && n > dp.start && n - dp.start <= 28) { dp.end = n; dp.nights = n - dp.start; }   /* up to four weeks */
     else { dp.start = n; dp.end = null; }
@@ -1723,6 +1739,512 @@ const ACTIONS = {
   soon: d => toast(`${d.what} isn’t part of this prototype yet`),
 };
 
+/* ───────── Booking (the Shop page) ─────────
+   Four searches, in pill tabs: Stays, Flights, Activities, and Flights + Stays (a flight first, then a stay
+   where it lands). Each is one card: its selectors (trip type, travelers, cabin; or guests and rooms), its
+   fields, and Search, which stays off until the search is complete. Place fields suggest as you type. The
+   date field drops down the picker's calendar, priced for the search: fares for flights, nightly rates for
+   stays, none for activities, and total, flights and stays (any mix) for the two together.
+   Search shows results in the same page: stays beside a map of their prices, flights as a list, activities
+   as cards. Picking one (or a few activities) brings up a bar that adds it to the cart. */
+const SHOP_TABS = [['stays', 'Stays'], ['flights', 'Flights'], ['activities', 'Activities'], ['combo', 'Flights + Stays']];
+const HOME_AIR = { kind: 'air', city: null, name: 'New York', code: 'JFK', sub: 'John F. Kennedy International Airport (JFK)', label: 'New York (JFK)' };
+const shopDp = (only, show) => ({ cities: [], start: null, end: null, nights: 4, mi: DP_FIRST, only, show });
+const shopStay = start => ({ q: '', place: null, dp: { ...shopDp(['stays'], { stays: true }), start: start ?? null, mi: start != null ? dpLeft(start) : DP_FIRST } });
+const shopFlight = (only, show) => ({ trip: 'round', pax: 1, cabin: 'Economy', from: { q: HOME_AIR.label, place: HOME_AIR }, to: { q: '', place: null }, dp: shopDp(only, show) });
+state.shop = {
+  tab: 'stays',
+  stays: { adults: 2, rooms: 1, list: [shopStay()] },
+  flights: shopFlight(['flights'], { flights: true }),
+  combo: shopFlight(null, { total: true, flights: false, stays: false }),
+  activities: { q: '', place: null, dp: shopDp([], {}) },
+  menu: null, sug: null, cal: null, res: null,
+};
+const SHOP_COPY = {
+  stays: ['Check in', 'Check out', 'Choose check-in date', 'Choose check-out date'],
+  flights: ['Departure', 'Return', 'Choose departure date', 'Choose return date'],
+  activities: ['Start date', 'End date', 'Choose start date', 'Choose end date'],
+};
+const copyOf = key => SHOP_COPY[key.startsWith('stay') ? 'stays' : key === 'activities' ? 'activities' : 'flights'];
+const fmtDay = n => dayDate(n).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+const shopForm = () => state.shop[state.shop.tab];
+/* A place field's state ({ q, place }) by its name: from, to, act, or stay-<i> */
+const slotOf = f => (f === 'from' || f === 'to' ? shopForm()[f] : f === 'act' ? state.shop.activities : state.shop.stays.list[+f.split('-')[1]]);
+/* A date field's picker state by its name: stay-<i>, flights, combo, activities. Its city and kind of
+   search are filled in here, so the calendar prices for what the form says now. */
+function calOf(key) {
+  const s = state.shop;
+  if (key.startsWith('stay')) { const st = s.stays.list[+key.split('-')[1]]; st.dp.cities = st.place ? [st.place.city] : []; return st.dp; }
+  if (key === 'activities') return s.activities.dp;
+  const f = s[key], dp = f.dp, to = f.to.place;
+  dp.cities = to && to.city ? [to.city] : [];
+  dp.single = f.trip === 'oneway';
+  return dp;
+}
+
+/* Suggestions for a place field, for what's typed so far. Airports for flights; cities and stays for stays;
+   cities and things to do for activities. Empty, it shows the popular ones. */
+function shopSuggest(f, q) {
+  q = q.trim().toLowerCase();
+  /* a match starts a word: "pa" finds Paris and Passeig, not Japan */
+  const re = new RegExp(`(^|[\\s,(’'-])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+  const has = (...t) => !q || re.test(t.join(' ')), cities = Object.values(CITIES);
+  if (f === 'from' || f === 'to') {
+    return [HOME_AIR, ...cities.map(c => ({ kind: 'air', city: c.id, name: c.name, code: c.code, sub: c.airport, label: `${c.name} (${c.code})` }))]
+      .filter(a => has(a.name, a.code, a.sub)).slice(0, 7);
+  }
+  const city = c => ({ kind: 'city', city: c.id, name: c.name, sub: `${c.country}`, label: c.name });
+  if (f === 'act') {
+    const places = cities.flatMap(c => c.places.map(pl => ({ kind: 'place', city: c.id, id: pl.id, name: pl.name, sub: `${pl.area}, ${c.name}`, label: pl.name, img: pl.img })));
+    return q ? [...cities.filter(c => has(c.name, c.country)).map(city), ...places.filter(p => has(p.name, p.sub))].slice(0, 7) : cities.slice(0, 6).map(city);
+  }
+  const hotels = cities.flatMap(c => shopHotels(c.id).map(h => ({ kind: 'hotel', city: c.id, id: h.id, name: h.name, sub: `${h.street}, ${c.name}`, label: h.name })));
+  return q ? [...cities.filter(c => has(c.name, c.country)).map(city), ...hotels.filter(h => has(h.name, h.sub))].slice(0, 7) : cities.slice(0, 6).map(city);
+}
+const SUG_ICON = { air: 'flight', city: 'apartment', hotel: 'bed', place: 'local_activity' };
+function sugHTML(f, q) {
+  const list = shopSuggest(f, q);
+  return `<div class="sug" id="sug-${f}" role="listbox" aria-label="Suggestions">
+      ${q.trim() ? '' : `<p class="sug-head">${f === 'from' || f === 'to' ? 'Airports' : 'Popular destinations'}</p>`}
+      ${list.length ? list.map((x, k) => `<button class="sug-item" role="option" data-act="shop-pick" data-field="${f}" data-k="${k}">${x.kind === 'place' && x.img ? ph(x.img, '', 'sug-ic') : `<span class="sug-ic">${ic(SUG_ICON[x.kind])}</span>`}<span class="sug-text"><b>${esc(x.name)}${x.code ? ` <em>${x.code}</em>` : ''}</b><small>${esc(x.sub)}</small></span></button>`).join('')
+        : `<p class="sug-empty">No matches. Try a city, like Paris or Tokyo.</p>`}
+    </div>`;
+}
+/* A place field: icon, input, and its suggestions while it has focus */
+function placeFieldHTML(f, icon, label) {
+  const s = state.shop, slot = slotOf(f), open = s.sug === f;
+  return `<div class="shop-field ${open ? 'open' : ''}" data-field-wrap="${f}">
+      <label class="sf-box">${ic(icon)}<input type="text" data-shop-q="${f}" value="${esc(slot.q)}" placeholder="${label}" aria-label="${label}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="${open}" ${open ? `aria-controls="sug-${f}"` : ''}></label>
+      ${open ? sugHTML(f, slot.q) : ''}
+    </div>`;
+}
+/* A date field: one box, the two dates either side of a rule (one for a one-way flight). It drops down the calendar. */
+function datesFieldHTML(key) {
+  const s = state.shop, dp = calOf(key), [a, b, chooseA, chooseB] = copyOf(key), open = s.cal === key;
+  const half = (n, label) => `<span class="sf-half ${n != null ? '' : 'empty'}">${n != null ? fmtDay(n) : label}</span>`;
+  let foot = '';
+  if (open) {
+    const nights = dp.end != null ? dp.end - dp.start : 0;
+    const sum = dp.single ? (dp.start != null ? `${fmtDay(dp.start)}, one way` : chooseA)
+      : dp.end != null ? `${dpRange(dp.start, dp.end)}<i class="dot s3"></i>${key.startsWith('stay') || key === 'combo' ? plural(nights, 'night') : plural(nights + 1, 'day')}`
+      : dp.start != null ? `${fmtDay(dp.start)}<i class="dot s3"></i><span>${chooseB}</span>` : chooseA;
+    foot = `<footer class="dp-foot shop-cal-foot"><span class="dp-foot-sum" aria-live="polite">${sum}</span>
+        ${dp.start != null ? `<button class="btn secondary" data-act="shop-cal-clear">Clear</button>` : ''}
+        <button class="btn primary" data-act="shop-cal-done">Done</button></footer>`;
+  }
+  return `<div class="shop-field" data-field-wrap="cal-${key}">
+      <button class="sf-box sf-dates" data-act="shop-cal" data-cal="${key}" aria-expanded="${open}" aria-controls="dpCalshop" aria-label="${dp.single ? a : `${a} and ${b.toLowerCase()}`}${dp.start != null ? `: ${fmtDay(dp.start)}${dp.end != null ? ` to ${fmtDay(dp.end)}` : ''}` : ''}">${ic('calendar_today')}${half(dp.start, a)}${dp.single ? '' : `<i class="sf-div"></i>${half(dp.end, b)}`}</button>
+      ${open ? `<div class="shop-cal">${dpCalHTML(dp, 'shop', foot)}</div>` : ''}
+    </div>`;
+}
+/* The selectors above a form: a button with a small menu under it */
+function selHTML(id, label, content, aria) {
+  const open = state.shop.menu === id;
+  return `<span class="sel-wrap" data-menu-wrap="${id}">
+      <button class="sel-btn" data-act="shop-menu" data-menu="${id}" aria-expanded="${open}" aria-haspopup="true" ${aria ? `aria-label="${aria}"` : ''}>${label}${ic('arrow_drop_down')}</button>
+      ${open ? `<div class="shop-menu" role="group">${content}</div>` : ''}
+    </span>`;
+}
+const optHTML = (k, v, label, on, extra = '') => `<button class="pop-item" role="menuitemradio" aria-checked="${on}" data-act="shop-set" data-k="${k}" data-v="${v}" ${extra}>${label}${on ? ic('check') : ''}</button>`;
+const stepHTML = (k, label, sub, n, min, max) => `<div class="step-row"><span>${label}${sub ? `<small>${sub}</small>` : ''}</span><span class="stepper">
+    <button data-act="shop-step" data-k="${k}" data-d="-1" aria-label="Fewer ${label.toLowerCase()}" ${n <= min ? 'disabled' : ''}>${ic('remove')}</button><b aria-live="polite">${n}</b>
+    <button data-act="shop-step" data-k="${k}" data-d="1" aria-label="More ${label.toLowerCase()}" ${n >= max ? 'disabled' : ''}>${ic('add')}</button></span></div>`;
+
+function shopReady() {
+  const s = state.shop, t = s.tab, f = s[t];
+  if (t === 'stays') return f.list.every(st => st.place && st.dp.end != null);
+  if (t === 'activities') return !!f.place && f.dp.end != null;
+  return !!(f.from.place && f.to.place && f.from.place.code !== f.to.place.code && f.dp.start != null && (f.trip === 'oneway' || f.dp.end != null));
+}
+function shopFormHTML() {
+  const s = state.shop, t = s.tab, f = s[t];
+  const tabs = `<div class="shop-tabs" role="tablist" aria-label="What to book">${SHOP_TABS.map(([k, label]) => `<button class="shop-tab" role="tab" aria-selected="${k === t}" data-act="shop-tab" data-tab="${k}">${label}</button>`).join('')}</div>`;
+  let body;
+  if (t === 'stays') {
+    body = `<div class="shop-sels">${selHTML('guests', `${ic('person')}${f.adults}<i class="dot s3"></i>${ic('bed')}${f.rooms}`,
+        `${stepHTML('adults', 'Adults', 'Ages 18 or above', f.adults, 1, 16)}${stepHTML('rooms', 'Rooms', '', f.rooms, 1, Math.min(8, f.adults))}<button class="btn primary" data-act="shop-menu-done">Done</button>`,
+        `${plural(f.adults, 'adult')}, ${plural(f.rooms, 'room')}`)}</div>
+      ${f.list.map((st, i) => `<div class="shop-stay">
+        ${f.list.length > 1 ? `<div class="shop-stay-head"><b>Stay ${i + 1}</b><button class="icon-btn sm" data-act="shop-del-stay" data-i="${i}" aria-label="Remove stay ${i + 1}">${ic('close')}</button></div>` : ''}
+        ${placeFieldHTML(`stay-${i}`, 'location_on', 'Enter property name, city, neighbourhood or address')}
+        ${datesFieldHTML(`stay-${i}`)}
+      </div>`).join('')}
+      <button class="btn secondary shop-add" data-act="shop-add-stay" ${f.list.length >= 4 ? 'disabled' : ''}>${ic('add')}Add stay</button>`;
+  } else if (t === 'activities') {
+    body = `${placeFieldHTML('act', 'local_activity', 'Place or activity')}${datesFieldHTML('activities')}`;
+  } else {
+    const trip = selHTML('trip', `${ic(f.trip === 'round' ? 'sync_alt' : 'arrow_forward')}${f.trip === 'round' ? 'Round trip' : 'One way'}`,
+      `${optHTML('trip', 'round', 'Round trip', f.trip === 'round')}${optHTML('trip', 'oneway', t === 'combo' ? 'One way<small>Not with a stay</small>' : 'One way', f.trip === 'oneway', t === 'combo' ? 'disabled' : '')}`);
+    const pax = selHTML('pax', `${ic('person')}${f.pax}`, stepHTML('pax', 'Adults', 'Ages 18 or above', f.pax, 1, 9), plural(f.pax, 'traveler'));
+    const cabin = selHTML('cabin', `${ic('airline_seat_recline_normal')}${f.cabin}`, CABINS.map(([c]) => optHTML('cabin', c, c, f.cabin === c)).join(''));
+    body = `<div class="shop-sels">${trip}${pax}${cabin}</div>
+      <div class="shop-ft">${placeFieldHTML('from', 'flight_takeoff', 'From')}<button class="swap-btn" data-act="shop-swap" aria-label="Swap from and to">${ic('swap_horiz')}</button>${placeFieldHTML('to', 'flight_land', 'To')}</div>
+      ${datesFieldHTML(t)}`;
+  }
+  const title = { stays: 'Stays', flights: 'Flights', activities: 'Activities', combo: 'Flights' }[t];
+  return `<div class="shop-wrap">
+      ${tabs}
+      ${t === 'combo' ? `<p class="shop-note">${ic('hotel')}We will search for hotels after flight selection</p>` : ''}
+      <section class="shop-card" role="tabpanel" aria-labelledby="shopCardTitle">
+        <h2 id="shopCardTitle">${title}</h2>
+        ${body}
+        <button class="btn primary xl block shop-go" data-act="shop-search" ${shopReady() ? '' : 'disabled'}>Search</button>
+      </section>
+    </div>`;
+}
+
+/* ── Results ── */
+const resHeadHTML = (title, back = 'Back to search') => `<div class="res-head"><button class="icon-btn" data-act="shop-back" aria-label="${back}">${ic('chevron_left')}</button><h2>${title}</h2></div>`;
+const resSumHTML = (icon, title, line) => `<button class="res-sum" data-act="shop-back">${ic(icon)}<span><b>${title}</b><small>${line}</small></span><em>Edit</em></button>`;
+const chipsHTML = (r, list) => `<div class="res-chips-wrap ${list.length > 2 ? 'more' : ''}"><div class="res-chips no-bar" id="resChips">
+    <button class="fchip" data-act="soon" data-what="More filters">${ic('tune')}All filters</button>
+    ${list.map(([k, label]) => `<button class="fchip" data-act="shop-filter" data-k="${k}" aria-pressed="${r.filters.has(k)}">${r.filters.has(k) ? ic('check') : ''}${label}</button>`).join('')}
+  </div>${list.length > 2 ? `<button class="chip-more" data-act="shop-chips" aria-label="More filters">${ic('chevron_right')}</button>` : ''}</div>`;
+const sortHTML = (r, opts) => `<label class="res-sort">Sort by<span class="sel-native"><select data-shop-sort>${opts.map(([k, label]) => `<option value="${k}" ${r.sort === k ? 'selected' : ''}>${label}</option>`).join('')}</select>${ic('arrow_drop_down')}</span></label>`;
+const ctaHTML = (text, sub, btn) => `<div class="res-cta"><span class="res-cta-text"><b>${text}</b><small>${sub}</small></span>${btn}</div>`;
+
+/* Stays for the current stay of a search, filtered and sorted. Recommended weighs the score against the rate. */
+const STAY_FILTERS = [['refund', 'Free cancellation'], ['breakfast', 'Breakfast included'], ['stars4', '4 stars and up'], ['score8', 'Rated 8+']];
+const STAY_SORTS = [['rec', 'Recommended'], ['price', 'Price (lowest first)'], ['rating', 'Rating (highest first)'], ['dist', 'Distance from center']];
+function stayList(r) {
+  const st = r.stays[r.i], f = r.filters;
+  const by = { rec: x => x.h.rate * 1.2 - x.h.score, price: x => x.total, rating: x => -x.h.score, dist: x => x.h.dist };
+  const list = shopHotels(st.city).map(h => ({ h, total: hotelTotal(h, st.start, st.end) * r.rooms }))
+    .filter(({ h }) => (!f.has('refund') || h.refund) && (!f.has('breakfast') || h.breakfast) && (!f.has('stars4') || h.stars >= 4) && (!f.has('score8') || h.score >= 8))
+    .sort((a, b) => by[r.sort](a) - by[r.sort](b));
+  const mine = list.findIndex(x => x.h.id === st.hotel);   /* a stay searched for by name comes first */
+  if (mine > 0) list.unshift(...list.splice(mine, 1));
+  return list;
+}
+function stayCardHTML({ h, total }, r) {
+  const st = r.stays[r.i], n = st.end - st.start, k = r.photo[h.id] || 0, on = r.sel === h.id;
+  return `<article class="stay-card ${on ? 'on' : ''}" data-hotel="${h.id}">
+      <div class="stay-ph">${ph(h.photos[k], '🏨')}
+        <button class="stay-arrow l" data-act="shop-photo" data-id="${h.id}" data-d="-1" aria-label="Previous photo of ${esc(h.name)}">${ic('chevron_left')}</button>
+        <button class="stay-arrow r" data-act="shop-photo" data-id="${h.id}" data-d="1" aria-label="Next photo of ${esc(h.name)}">${ic('chevron_right')}</button>
+        <span class="stay-dots" aria-hidden="true">${h.photos.map((_, j) => `<i class="${j === k ? 'on' : ''}"></i>`).join('')}</span>
+      </div>
+      <button class="stay-main" data-act="shop-pick-hotel" data-id="${h.id}" aria-pressed="${on}">
+        <span class="stay-top">${h.id === st.hotel ? '<span class="label blue">Your search</span>' : ''}<b class="stay-name">${esc(h.name)}</b></span>
+        <span class="stay-rating"><span class="score ${h.score < 7 ? 'low' : ''}">${h.score.toFixed(1)}</span><span><b>${scoreWord(h.score)}</b><small>${h.reviews.toLocaleString('en-US')} reviews</small></span></span>
+        <span class="stay-facts">${plural(h.stars, 'star')}${h.refund ? '<i class="dot s3"></i><span class="ok">Free cancellation</span>' : ''}${h.breakfast ? '<i class="dot s3"></i><span>Breakfast</span>' : ''}</span>
+        <span class="stay-dist">${h.dist.toFixed(2)} mi from center</span>
+        <span class="stay-price"><b>${money(total)}</b><small>${plural(n, 'night')}</small><small>${r.rooms > 1 ? `${r.rooms} rooms` : 'per room'}</small></span>
+      </button>
+    </article>`;
+}
+function staysResHTML(r) {
+  const st = r.stays[r.i], city = CITIES[st.city], n = st.end - st.start, list = stayList(r), sel = r.sel && list.find(x => x.h.id === r.sel);
+  const fl = r.flight;
+  return `${resHeadHTML(fl ? `Stays in ${city.name}` : 'Stays', fl ? 'Back to flights' : 'Back to search')}
+    ${fl ? `<div class="res-flight">${ic('check_circle')}<span><b>Flight selected</b><small>${fl.from.code} → ${fl.to.code}<i class="dot s3"></i>${dpShort(st.start, st.end)}<i class="dot s3"></i>${money(fl.total)}</small></span><button class="link" data-act="shop-back">Change</button></div>` : ''}
+    ${r.stays.length > 1 ? `<div class="shop-tabs sm" role="tablist" aria-label="Stays in this search">${r.stays.map((x, i) => `<button class="shop-tab" role="tab" aria-selected="${i === r.i}" data-act="shop-res-stay" data-i="${i}">Stay ${i + 1}: ${CITIES[x.city].name}</button>`).join('')}</div>` : ''}
+    ${resSumHTML('bed', st.hotel ? `${esc(hotelById(st.hotel).name)}, ${city.name}` : city.name, `${dpSpan(st.start, st.end)}<i class="dot s3"></i>${plural(r.rooms, 'room')}<i class="dot s3"></i>${plural(r.adults, 'adult')}`)}
+    ${chipsHTML(r, STAY_FILTERS)}
+    <div class="res-bar"><b>${plural(list.length, 'available stay')}</b>${sortHTML(r, STAY_SORTS)}</div>
+    <div class="res-items">${list.length ? list.map(x => stayCardHTML(x, r)).join('') : `<p class="res-empty">No stays match these filters. Try turning one off.</p>`}</div>
+    ${sel ? fl
+      ? ctaHTML(`${esc(sel.h.name)} + flight`, `${money(sel.total + fl.total)} total<i class="dot s3"></i>${plural(n, 'night')}, flight for ${plural(fl.pax, 'traveler')}`, `<button class="btn primary lg" data-act="shop-cart" data-what="combo">Add both to cart</button>`)
+      : ctaHTML(esc(sel.h.name), `${money(sel.total)}<i class="dot s3"></i>${plural(n, 'night')}, ${plural(r.rooms, 'room')}`, `<button class="btn primary lg" data-act="shop-cart" data-what="stay">Add to cart</button>`) : ''}`;
+}
+
+/* Flights for a search: six itineraries priced from the dates' fare, per person, by cabin */
+function flightList(r) {
+  const city = r.to.city || r.from.city, cab = CABINS.find(c => c[0] === r.cabin)[1];
+  const base = r.end != null ? dpCost(city, 'fares', r.start, r.end) : Math.round(dpDay(city, 'fares', r.start).price * 0.62 / 5) * 5;
+  let list = SHOP_FLIGHTS.map(([f, k], i) => ({ i, f, price: Math.round(base * k * cab / 5) * 5, mins: durMin(f.out.dur) + (r.end != null ? durMin(f.back.dur) : 0), stops: f.out.stops + (r.end != null ? f.back.stops : 0) }));
+  const low = Math.min(...list.map(x => x.price)), best = list.filter(x => x.stops === 0).sort((a, b) => a.price - b.price)[0];
+  list.forEach(x => { x.labels = [...(x.price === low ? ['Cheapest'] : []), ...(x === best ? ['Best'] : [])]; });
+  if (r.filters.has('nonstop')) list = list.filter(x => x.stops === 0);
+  const by = { best: x => x.i, price: x => x.price, time: x => x.mins };
+  return list.sort((a, b) => by[r.sort](a) - by[r.sort](b));
+}
+function flightsResHTML(r) {
+  const list = flightList(r), sel = list.find(x => x.i === r.sel), dest = { code: r.to.code };
+  const when = r.end != null ? dpShort(r.start, r.end) : `${dpOne(r.start)}, one way`;
+  const sub = `${r.end != null ? 'Round trip' : 'One way'}, per person`;
+  return `<div class="shop-wrap">
+    ${resHeadHTML(`Flights to ${r.to.name}`)}
+    ${r.combo ? `<p class="shop-note">${ic('hotel')}Step 1 of 2: choose a flight. We’ll search for hotels in ${r.to.name} next.</p>` : ''}
+    ${resSumHTML('flight', `${r.from.label} → ${r.to.label}`, `${when}<i class="dot s3"></i>${plural(r.pax, 'adult')}<i class="dot s3"></i>${r.cabin}`)}
+    ${chipsHTML(r, [['nonstop', 'Nonstop only']])}
+    <div class="res-bar"><b>${plural(list.length, 'flight')}</b>${sortHTML(r, [['best', 'Best'], ['price', 'Price (lowest first)'], ['time', 'Duration (shortest first)']])}</div>
+    <div class="res-items">${list.length ? list.map(x => flightItemHTML({ ...x.f, labels: x.labels, price: money(x.price) }, dest, { tag: 'button', attrs: `data-act="shop-pick-flight" data-i="${x.i}" aria-pressed="${x.i === r.sel}"`, selected: x.i === r.sel, from: r.from.code, oneway: r.end == null, sub })).join('')
+      : `<p class="res-empty">No nonstop flights on these dates. Turn off “Nonstop only” to see the rest.</p>`}</div>
+    ${sel ? ctaHTML(`American Airlines<i class="dot s3"></i>${money(sel.price * r.pax)}`, `${r.from.code} → ${r.to.code}<i class="dot s3"></i>${when}<i class="dot s3"></i>${plural(r.pax, 'traveler')}`,
+      r.combo ? `<button class="btn primary lg" data-act="shop-combo-stays">Continue to stays${ic('chevron_right')}</button>` : `<button class="btn primary lg" data-act="shop-cart" data-what="flight">Add to cart</button>`) : ''}
+  </div>`;
+}
+
+function actsResHTML(r) {
+  const city = CITIES[r.city];
+  let list = dpActivities([r.city], r.start, r.end);
+  const mine = list.findIndex(x => x.pl.id === r.place);
+  if (mine > 0) list.unshift(...list.splice(mine, 1));
+  else if (r.place && mine < 0) list = [{ pl: placeById(r.place), name: placeById(r.place).name }, ...list];
+  const chosen = list.filter(x => r.sel.has(x.pl.id + x.name)), total = chosen.reduce((s, x) => s + actPrice(x.pl), 0);
+  return `<div class="shop-wrap wide">
+    ${resHeadHTML(`Things to do in ${city.name}`)}
+    ${resSumHTML('local_activity', r.place ? `${esc(placeById(r.place).name)}, ${city.name}` : city.name, dpRange(r.start, r.end))}
+    <div class="res-bar"><b>${plural(list.length, 'activity', 'activities')}</b></div>
+    <div class="act-grid">${list.map(({ pl, name, when }) => {
+      const k = pl.id + name, on = r.sel.has(k), price = actPrice(pl);
+      return `<article class="act-card ${on ? 'on' : ''}">
+        ${ph(pl.img, pl.emoji, 'act-ph')}
+        <div class="act-body">
+          ${when ? `<span class="act-when">${ic('calendar_today')}${when}</span>` : ''}
+          <b>${esc(name)}</b>
+          <span class="act-where">${when ? pl.name : pl.area}<i class="dot s3"></i>${pl.time}</span>
+          <div class="act-foot"><span class="act-price">${price ? `<b>${money(price)}</b> / person` : '<b>Free</b>'}</span>
+            <button class="btn ${on ? 'secondary' : 'outline'} act-add" data-act="shop-act" data-k="${esc(k)}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(name)}">${ic(on ? 'check' : 'add')}${on ? 'Added' : 'Add'}</button></div>
+        </div>
+      </article>`;
+    }).join('')}</div>
+    ${chosen.length ? ctaHTML(plural(chosen.length, 'activity', 'activities'), `${total ? `${money(total)} per person` : 'Free'}<i class="dot s3"></i>${dpShort(r.start, r.end)}`, `<button class="btn primary lg" data-act="shop-cart" data-what="acts">Add to cart</button>`) : ''}
+  </div>`;
+}
+
+/* The map beside stay results: a price pin per stay, the chosen one purple */
+function mountShopMap(st) {
+  if (typeof maplibregl === 'undefined') return;
+  const hs = shopHotels(st.city), b = new maplibregl.LngLatBounds();
+  hs.forEach(h => b.extend(h.ll));
+  shopMap = new maplibregl.Map({ container: 'shopMap', style: MAP_STYLE, bounds: b, attributionControl: { compact: true }, fitBoundsOptions: { padding: { top: 72, bottom: 48, left: 64, right: 64 }, maxZoom: 14 } });
+  shopPins = {};
+  hs.forEach(h => {
+    const el = document.createElement('button');
+    el.className = 'price-pin'; el.dataset.act = 'shop-pin'; el.dataset.id = h.id;
+    shopPins[h.id] = el;
+    new maplibregl.Marker({ element: el }).setLngLat(h.ll).addTo(shopMap);
+  });
+}
+function syncShopPins(r) {
+  const list = stayList(r), n = r.stays[r.i].end - r.stays[r.i].start;
+  Object.entries(shopPins).forEach(([id, el]) => {
+    const x = list.find(y => y.h.id === id);
+    el.classList.toggle('off', !x);
+    el.classList.toggle('on', r.sel === id);
+    el.setAttribute('aria-pressed', r.sel === id);
+    if (x) { el.textContent = money(x.total); el.setAttribute('aria-label', `${x.h.name}, ${money(x.total)} for ${plural(n, 'night')}`); }
+  });
+  const pill = $('#shopPill');
+  if (pill) pill.textContent = `Total for ${plural(n, 'night')}, ${r.rooms > 1 ? `${r.rooms} rooms` : 'per room'}`;
+}
+
+/* What had focus, as a selector, so a redraw can put it back (and the caret, in a text field) */
+function focusKey() {
+  const a = document.activeElement;
+  if (!a || !$('#page').contains(a)) return null;
+  const attr = ([k, v]) => `[data-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${CSS.escape(v)}"]`;
+  const sel = a.dataset.shopQ ? `[data-shop-q="${a.dataset.shopQ}"]` : a.matches('[data-shop-sort]') ? '[data-shop-sort]' : a.dataset.act ? Object.entries(a.dataset).map(attr).join('') : null;
+  return sel && { sel, start: a.selectionStart, end: a.selectionEnd };
+}
+let shopMute = false;
+function renderShop(focus) {
+  const s = state.shop, r = s.res, page = $('#page'), k = focusKey();
+  if (r && r.kind === 'stays') {
+    const st = r.stays[r.i], key = `${st.city}:${st.start}:${st.end}`;
+    if (!$('#shopList') || page.dataset.shopView !== key) {   /* a new map only for a new place or dates */
+      if (shopMap) { shopMap.remove(); shopMap = null; shopPins = {}; }
+      page.innerHTML = `<div class="plain-page"><div class="plain-card shop-res">
+          <div class="res-list" id="shopList"></div>
+          <div class="res-map"><div id="shopMap" role="region" aria-label="Map of stays in ${CITIES[st.city].name}"></div><span class="res-map-pill" id="shopPill"></span></div>
+        </div></div>`;
+      page.dataset.shopView = key;
+      mountShopMap(st);
+    }
+    const list = $('#shopList'), top = list.scrollTop;
+    list.innerHTML = staysResHTML(r);
+    list.scrollTop = top;
+    syncShopPins(r);
+  } else {
+    if (shopMap) { shopMap.remove(); shopMap = null; shopPins = {}; }
+    const view = r ? r.kind : 'form:' + s.tab, sc = $('#shopScroll'), top = sc && page.dataset.shopView === view ? sc.scrollTop : 0;
+    page.innerHTML = `<div class="plain-page"><div class="plain-card"><div class="plain-scroll shop-scroll" id="shopScroll">${!r ? shopFormHTML() : r.kind === 'flights' ? flightsResHTML(r) : actsResHTML(r)}</div></div></div>`;
+    $('#shopScroll').scrollTop = top;
+    page.dataset.shopView = view;
+  }
+  const el = (focus && $(focus)) || (k && $(k.sel));
+  if (el) {
+    shopMute = true;   /* putting focus back isn't the user moving into a field */
+    el.focus({ preventScroll: true });
+    shopMute = false;
+    if (!focus && k.start != null && el.setSelectionRange) el.setSelectionRange(k.start, k.end);
+  }
+}
+/* Close whatever is open in the form (menu, suggestions, calendar) */
+function shopClose() { const s = state.shop, was = s.menu || s.sug || s.cal; s.menu = s.sug = s.cal = null; return !!was; }
+/* The calendar for a date field opens on its dates (or the first month) */
+function openShopCal(key) {
+  const s = state.shop, dp = calOf(key);
+  s.menu = s.sug = null; s.cal = key;
+  dp.mi = dp.start != null ? dpLeft(dp.start) : DP_FIRST;
+}
+/* A day in the shop's calendar: a one-way flight takes one; otherwise the first day starts the range and a
+   later one ends it (and the calendar closes). */
+function shopDay(n) {
+  const s = state.shop, key = s.cal, dp = calOf(key);
+  const done = () => { s.cal = null; renderShop(`[data-act="shop-cal"][data-cal="${key}"]`); };
+  if (dp.single) { dp.start = n; dp.end = null; return done(); }
+  if (dp.start != null && dp.end == null && n > dp.start && n - dp.start <= 28) {
+    dp.end = n; dp.nights = n - dp.start;
+    /* the next stay starts where this one ends */
+    if (key.startsWith('stay')) { const next = s.stays.list[+key.split('-')[1] + 1]; if (next && next.dp.start == null) next.dp.start = n; }
+    return done();
+  }
+  dp.start = n; dp.end = null;
+  renderShop(`#dpCalshop [data-n="${n}"]`);
+}
+function addToCart(items, text) {
+  state.cart.push(...items);
+  state.cartOpen = true;
+  render();
+  toast(text);
+}
+const cartGroup = (cityId, start, end) => `${CITIES[cityId].name} ${dpShort(start, end)}`;
+const cartStay = (h, st, rooms, total) => ({ ...cartHotel(cartGroup(st.city, st.start, st.end), CITIES[st.city].img, h.photos[0], '23:59:59', 'yellow'),
+  title: h.name, sub: `${plural(h.stars, 'star')}${h.refund ? ' · Refundable' : ''} · ${dpShort(st.start, st.end)}`, price: money(total), priceSub: `${plural(st.end - st.start, 'night')}<br>${plural(rooms, 'room')}` });
+const cartFl = (fl, group) => ({ ...cartFlight(group, CITIES[fl.to.city || fl.from.city].img, `${fl.from.code} – ${fl.to.code} · ${fl.end != null ? 'Round trip' : 'One way'}`, money(fl.total), '23:59:59', 'yellow'), priceSub: plural(fl.pax, 'traveler') });
+
+const SHOP_ACTIONS = {
+  'shop-tab': d => { const s = state.shop; s.tab = d.tab; shopClose(); renderShop(`[data-act="shop-tab"][data-tab="${d.tab}"]`); },
+  'shop-menu': d => { const s = state.shop, was = s.menu === d.menu; shopClose(); s.menu = was ? null : d.menu; renderShop(); },
+  'shop-menu-done': () => { const m = state.shop.menu; state.shop.menu = null; renderShop(`[data-act="shop-menu"][data-menu="${m}"]`); },
+  'shop-set': d => {
+    const f = shopForm();
+    f[d.k] = d.v;
+    if (d.k === 'trip') { f.dp.single = d.v === 'oneway'; if (f.dp.single) f.dp.end = null; }
+    const m = state.shop.menu; state.shop.menu = null; renderShop(`[data-act="shop-menu"][data-menu="${m}"]`);
+  },
+  'shop-step': d => {
+    const f = shopForm(), k = d.k, lim = { adults: [1, 16], rooms: [1, Math.min(8, f.adults)], pax: [1, 9] }[k];
+    f[k] = Math.max(lim[0], Math.min(lim[1], f[k] + +d.d));
+    if (k === 'adults') f.rooms = Math.min(f.rooms, f.adults);
+    renderShop(`[data-act="shop-step"][data-k="${k}"][data-d="${d.d}"]:not(:disabled)`);
+  },
+  'shop-pick': d => {
+    const s = state.shop, f = d.field, slot = slotOf(f), x = shopSuggest(f, slot.q)[+d.k];
+    slot.place = x; slot.q = x.label; s.sug = null;
+    /* on to the next thing to fill in: To after From, then the dates */
+    if (f === 'from' && !shopForm().to.place) { s.sug = 'to'; return renderShop('[data-shop-q="to"]'); }
+    const cal = f === 'act' ? 'activities' : f.startsWith('stay') ? f : s.tab;
+    if (calOf(cal).start == null || calOf(cal).end == null) { openShopCal(cal); return renderShop('#dpCalshop .dp-nav button:not(:disabled)'); }
+    renderShop(`[data-act="shop-cal"][data-cal="${cal}"]`);
+  },
+  'shop-swap': () => { const f = shopForm(); [f.from, f.to] = [f.to, f.from]; renderShop('[data-act="shop-swap"]'); },
+  'shop-cal': d => { const s = state.shop; if (s.cal === d.cal) s.cal = null; else openShopCal(d.cal); renderShop(); },
+  'shop-cal-clear': () => { const dp = calOf(state.shop.cal); dp.start = dp.end = null; renderShop('#dpCalshop .dp-nav button:not(:disabled)'); },
+  'shop-cal-done': () => { const key = state.shop.cal; state.shop.cal = null; renderShop(`[data-act="shop-cal"][data-cal="${key}"]`); },
+  'shop-add-stay': () => { const l = state.shop.stays.list; l.push(shopStay(l[l.length - 1].dp.end)); shopClose(); renderShop(`[data-shop-q="stay-${l.length - 1}"]`); },
+  'shop-del-stay': d => { state.shop.stays.list.splice(+d.i, 1); shopClose(); renderShop('[data-act="shop-add-stay"]'); },
+  'shop-search': () => {
+    const s = state.shop, t = s.tab, f = s[t];
+    if (!shopReady()) return;
+    shopClose();
+    if (t === 'stays') s.res = { kind: 'stays', stays: f.list.map(st => ({ city: st.place.city, hotel: st.place.kind === 'hotel' ? st.place.id : null, start: st.dp.start, end: st.dp.end })), i: 0, adults: f.adults, rooms: f.rooms, sort: 'rec', filters: new Set(), photo: {} };
+    else if (t === 'activities') s.res = { kind: 'activities', city: f.place.city, place: f.place.kind === 'place' ? f.place.id : null, start: f.dp.start, end: f.dp.end, sel: new Set() };
+    else s.res = { kind: 'flights', combo: t === 'combo', from: f.from.place, to: f.to.place, start: f.dp.start, end: f.trip === 'oneway' ? null : f.dp.end, pax: f.pax, cabin: f.cabin, sort: 'best', filters: new Set(), sel: null };
+    if (s.res.stays) s.res.sel = s.res.stays[0].hotel;
+    renderShop('.res-head .icon-btn');
+  },
+  'shop-back': () => { const s = state.shop; s.res = s.res.back || null; renderShop(s.res ? '.res-head .icon-btn' : '[data-act="shop-search"]'); },
+  'shop-res-stay': d => { const r = state.shop.res; r.i = +d.i; r.sel = r.stays[r.i].hotel; renderShop(`[data-act="shop-res-stay"][data-i="${d.i}"]`); },
+  'shop-filter': d => { const f = state.shop.res.filters; f.has(d.k) ? f.delete(d.k) : f.add(d.k); renderShop(); },
+  'shop-chips': () => { const c = $('#resChips'); c.scrollBy({ left: c.clientWidth * 0.6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+  'shop-photo': d => { const r = state.shop.res, h = hotelById(d.id); r.photo[d.id] = ((r.photo[d.id] || 0) + +d.d + h.photos.length) % h.photos.length; renderShop(); },
+  'shop-pick-hotel': d => { const r = state.shop.res; r.sel = r.sel === d.id ? null : d.id; renderShop(); },
+  'shop-pin': d => {
+    const r = state.shop.res; r.sel = d.id; renderShop();
+    const card = $(`.stay-card[data-hotel="${d.id}"]`);
+    if (card) card.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
+  'shop-pick-flight': d => { const r = state.shop.res; r.sel = r.sel === +d.i ? null : +d.i; renderShop(); },
+  'shop-combo-stays': () => {
+    const s = state.shop, r = s.res, x = flightList(r).find(y => y.i === r.sel);
+    s.res = { kind: 'stays', stays: [{ city: r.to.city, hotel: null, start: r.start, end: r.end }], i: 0, adults: r.pax, rooms: 1, sort: 'rec', filters: new Set(), photo: {}, sel: null,
+      flight: { from: r.from, to: r.to, start: r.start, end: r.end, pax: r.pax, total: x.price * r.pax }, back: r };
+    renderShop('.res-head .icon-btn');
+  },
+  'shop-act': d => { const r = state.shop.res; r.sel.has(d.k) ? r.sel.delete(d.k) : r.sel.add(d.k); renderShop(); },
+  'shop-cart': d => {
+    const s = state.shop, r = s.res;
+    if (d.what === 'flight') {
+      const x = flightList(r).find(y => y.i === r.sel), fl = { ...r, total: x.price * r.pax };
+      r.sel = null;
+      return addToCart([cartFl(fl, `${r.to.name} flights`)], 'Flight added to cart');
+    }
+    if (d.what === 'acts') {
+      const list = dpActivities([r.city], r.start, r.end), all = r.place ? [{ pl: placeById(r.place), name: placeById(r.place).name }, ...list] : list;
+      const picked = [...r.sel].map(k => all.find(x => x.pl.id + x.name === k)).filter(Boolean);
+      r.sel = new Set();
+      return addToCart(picked.map(x => ({ ...cartHotel(cartGroup(r.city, r.start, r.end), CITIES[r.city].img, x.pl.img, '23:59:59', 'yellow'), kind: 'activity', title: x.name, sub: x.when || x.pl.area, price: money(actPrice(x.pl)), priceSub: 'per person' })), `${plural(picked.length, 'activity', 'activities')} added to cart`);
+    }
+    const st = r.stays[r.i], x = stayList(r).find(y => y.h.id === r.sel), stay = cartStay(x.h, st, r.rooms, x.total);
+    r.sel = null;
+    if (d.what === 'combo') return addToCart([cartFl(r.flight, stay.group), stay], 'Flight and stay added to cart');
+    addToCart([stay], 'Stay added to cart');
+  },
+};
+Object.assign(ACTIONS, SHOP_ACTIONS);
+
+/* Typing in a place field: its suggestions follow; the choice is cleared until one is picked */
+function shopType(el) {
+  const s = state.shop, f = el.dataset.shopQ, slot = slotOf(f);
+  slot.q = el.value; slot.place = null;
+  s.sug = f; s.cal = s.menu = null;
+  renderShop();
+}
+/* A click outside the open menu, suggestions or calendar closes it, unless the click itself opened or
+   moved it (was: those as they were before the click). The target may have been redrawn by now; its old
+   ancestors still say where it was. */
+function shopOutside(target, was) {
+  const s = state.shop;
+  if (state.page !== 'shop') return;
+  let changed = false;
+  if (s.menu && s.menu === was.menu && !target.closest(`[data-menu-wrap="${s.menu}"]`)) { s.menu = null; changed = true; }
+  if (s.sug && s.sug === was.sug && !target.closest(`[data-field-wrap="${s.sug}"]`)) { s.sug = null; changed = true; }
+  if (s.cal && s.cal === was.cal && !target.closest(`#dpCalshop, [data-field-wrap="cal-${s.cal}"]`)) { s.cal = null; changed = true; }
+  if (changed) renderShop();
+}
+/* Into a place field: its suggestions open */
+document.addEventListener('focusin', e => {
+  const f = e.target.dataset && e.target.dataset.shopQ, s = state.shop;
+  if (!f || s.sug === f || shopMute) return;
+  s.sug = f; s.cal = s.menu = null;
+  renderShop();
+});
+/* Sort, on the results */
+document.addEventListener('change', e => {
+  if (!e.target.matches('[data-shop-sort]')) return;
+  state.shop.res.sort = e.target.value;
+  renderShop('[data-shop-sort]');
+});
+/* A stay card under the pointer lifts its pin on the map */
+document.addEventListener('mouseover', e => {
+  if (!shopMap) return;
+  const c = e.target.closest('.stay-card'), id = c && c.dataset.hotel;
+  Object.entries(shopPins).forEach(([k, el]) => el.classList.toggle('hover', k === id));
+});
+/* Keys in the Booking form: down from a place field into its suggestions, up and down between them, Tab
+   away closes them, Escape closes whatever is open and goes back to what opened it */
+function shopKey(e) {
+  const s = state.shop, t = e.target;
+  if (state.page !== 'shop') return false;
+  const item = t.closest && t.closest('.sug-item');
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (item || t.dataset.shopQ)) {
+    const items = [...document.querySelectorAll('.sug .sug-item')], i = items.indexOf(item);
+    const next = item ? items[i + (e.key === 'ArrowDown' ? 1 : -1)] || (e.key === 'ArrowUp' ? $(`[data-shop-q="${s.sug}"]`) : null) : e.key === 'ArrowDown' ? items[0] : null;
+    if (next) { e.preventDefault(); next.focus(); }
+    return true;
+  }
+  if (e.key === 'Tab' && s.sug && !item) { s.sug = null; renderShop(); return false; }
+  if (e.key !== 'Escape' || !(s.menu || s.sug || s.cal)) return false;
+  const back = s.menu ? `[data-act="shop-menu"][data-menu="${s.menu}"]` : s.sug ? `[data-shop-q="${s.sug}"]` : `[data-act="shop-cal"][data-cal="${s.cal}"]`;
+  shopClose();
+  renderShop(back);
+  return true;
+}
+
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]');
   const handle = e.target.closest('.sheet-handle');
@@ -1732,8 +2254,10 @@ document.addEventListener('click', e => {
   if (state.dateModal && e.target.id === 'dateModal') { closeDateModal(); return; }
   if (state.pop && !e.target.closest('#pop') && !(t && t.dataset.act === 'pop')) closePop();
   if (state.cartOpen && !e.target.closest('#cart') && !(t && ['cart', 'flight-select'].includes(t.dataset.act))) { state.cartOpen = false; renderCart(); }
+  const was = state.page === 'shop' && { ...state.shop };
   if (t && ACTIONS[t.dataset.act]) ACTIONS[t.dataset.act](t.dataset, t, e);
   closeDatesOutside(e.target);
+  if (was) shopOutside(e.target, was);
 });
 /* The calendar dropdown in the chat closes on a click anywhere but in it or on its button. (The target may
    have been redrawn by now; its old ancestors still say where it was.) */
@@ -1774,12 +2298,14 @@ $('#filePick').addEventListener('change', e => {
 });
 
 document.addEventListener('input', e => {
+  if (e.target.dataset.shopQ) return shopType(e.target);
   if (e.target.dataset.filter !== 'friends') return;
   const q = e.target.value.trim().toLowerCase();
   document.querySelectorAll('#frGrid .fr-card').forEach(c => { c.style.display = c.dataset.name.includes(q) ? '' : 'none'; });
 });
 
 document.addEventListener('keydown', e => {
+  if (shopKey(e)) return;
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); return; }
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
   if (step && e.target.matches('.dp-day')) {   /* arrow keys move between days in the date picker */

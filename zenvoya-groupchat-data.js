@@ -575,3 +575,52 @@ function datesMsg({ cities, mode, then, nights = 7, season, unsure }) {
     dates: { cities, mode, then, season: s.id, len: nights, mi: Math.min(DP_LAST - 1, pick.mi), start: pick.start, end: pick.end, nights: pick.nights, open: false, show: { total: true, flights: false, stays: false } },
   };
 }
+
+/* ───────── Booking (the Shop page) ─────────
+   Stays to book, per city. All made up, each placed near one of the city's sights.
+   [name, street, stars, rate (times the city's nightly price), review score, reviews, free cancellation, breakfast] */
+const SHOP_HOTELS = {
+  tokyo: [['Hotel Kumo Ginza', '3-4-2 Ginza, Chūō', 4, 1.35, 9.2, 2184, 1, 1], ['Sakura Terrace Asakusa', '2-7-11 Asakusa, Taitō', 3, 0.85, 8.6, 1532, 1, 0], ['Shibuya Stream House', '3-21-3 Shibuya', 4, 1.2, 8.9, 987, 0, 1],
+    ['Aoyama Garden Hotel', '5-1-4 Minami-Aoyama, Minato', 5, 2.1, 9.5, 640, 1, 1], ['Hanare Ueno', '6-13-1 Ueno, Taitō', 3, 0.72, 7.8, 1210, 1, 0], ['Kabukichō Capsule Stay', '1-19-1 Kabukichō, Shinjuku', 2, 0.42, 4.5, 388, 0, 0]],
+  kyoto: [['Kamogawa Riverside Hotel', '123 Kiyamachi-dōri, Nakagyō', 4, 1.3, 9.1, 1420, 1, 1], ['Gion Machiya Stay', '570 Gionmachi Minamigawa, Higashiyama', 4, 1.6, 9.4, 512, 1, 0], ['Hotel Hikari Kyoto Station', '8-3 Higashi-Shiokōji, Shimogyō', 3, 0.8, 8.2, 2630, 1, 1],
+    ['Arashiyama Bamboo Ryokan', '20 Saga-Tenryūji, Ukyō', 5, 2.3, 9.6, 301, 0, 1], ['Nishiki Market Inn', '440 Nishikikōji-dōri, Nakagyō', 3, 0.75, 7.9, 860, 1, 0], ['Shimogyō Budget Hostel', '355 Sujiya-chō, Shimogyō', 2, 0.4, 5.2, 412, 0, 0]],
+  paris: [['Hôtel Lumière Marais', '12 Rue de Turenne, 4th arr.', 4, 1.3, 9.0, 1876, 1, 1], ['Le Petit Saint-Germain', '41 Rue du Four, 6th arr.', 3, 1.0, 8.7, 1104, 1, 0], ['Maison Montmartre', '8 Rue Lepic, 18th arr.', 3, 0.85, 8.4, 2311, 0, 1],
+    ['Hôtel des Champs', '27 Rue Washington, 8th arr.', 5, 2.4, 9.3, 698, 1, 1], ['Rive Gauche Studios', '15 Rue Cler, 7th arr.', 4, 1.15, 8.1, 932, 1, 0], ['Gare du Nord Budget Rooms', '3 Rue de Dunkerque, 10th arr.', 2, 0.5, 4.5, 1590, 0, 0]],
+  rome: [['Albergo Trevi', 'Via del Lavatore 34', 3, 1.0, 8.8, 1630, 1, 1], ['Palazzo Trastevere', 'Via della Lungaretta 92', 4, 1.25, 9.2, 870, 1, 0], ['Hotel Colosseo Vista', 'Via Labicana 125', 4, 1.4, 8.6, 2040, 0, 1],
+    ['Residenza Borgo Pio', 'Borgo Pio 141', 3, 0.85, 8.3, 744, 1, 0], ['Villa Spagna Suites', 'Via Sistina 69', 5, 2.2, 9.5, 412, 1, 1], ['Termini Easy Rooms', 'Via Marsala 22', 2, 0.45, 5.6, 1120, 0, 0]],
+  barcelona: [['Hotel Mar Barceloneta', 'Passeig de Joan de Borbó 54', 4, 1.3, 8.9, 1980, 1, 1], ['Casa Born', 'Carrer de la Princesa 21', 3, 0.95, 8.5, 1210, 1, 0], ['Eixample Modernista Hotel', 'Carrer de Mallorca 401', 4, 1.15, 9.1, 860, 0, 1],
+    ['Gràcia Garden Rooms', 'Carrer de Verdi 18', 3, 0.8, 8.0, 540, 1, 0], ['Gran Hotel Diagonal', 'Avinguda Diagonal 468', 5, 2.0, 9.4, 1320, 1, 1], ['Raval Pocket Inn', 'Carrer de l’Hospital 75', 2, 0.45, 4.8, 960, 0, 0]],
+  lisbon: [['Alfama Azulejo Hotel', 'Rua de São Miguel 41', 4, 1.2, 9.2, 1340, 1, 1], ['Casa do Fado', 'Rua dos Remédios 98', 3, 0.85, 8.6, 760, 1, 0], ['Chiado Terrace Hotel', 'Rua Garrett 74', 4, 1.35, 8.9, 1890, 0, 1],
+    ['Belém Riverside Inn', 'Rua de Belém 52', 3, 0.9, 8.1, 520, 1, 1], ['Palácio Avenida', 'Avenida da Liberdade 185', 5, 2.1, 9.5, 980, 1, 1], ['Baixa Pocket Rooms', 'Rua da Prata 210', 2, 0.45, 5.4, 670, 0, 0]],
+  santorini: [['Caldera Cave Suites', 'Firostefani, Thira', 5, 2.3, 9.6, 610, 1, 1], ['Oia Sunset Villas', 'Main street, Oia', 4, 1.9, 9.3, 880, 0, 1], ['Fira Blue Hotel', '25th Martiou, Fira', 3, 1.0, 8.4, 1420, 1, 0],
+    ['Kamari Beach Hotel', 'Kamari beachfront', 3, 0.85, 8.2, 970, 1, 1], ['Imerovigli Cliff House', 'Imerovigli, Thira', 4, 1.6, 9.0, 450, 1, 0], ['Perissa Budget Studios', 'Perissa village', 2, 0.5, 5.9, 380, 0, 0]],
+  reykjavik: [['Hótel Harpa View', 'Austurbakki 2', 4, 1.3, 8.8, 1520, 1, 1], ['Laugavegur Loft Hotel', 'Laugavegur 34', 3, 0.95, 8.5, 1180, 1, 0], ['Northern Lights Lodge', 'Skólavörðustígur 12', 3, 0.85, 8.9, 640, 0, 1],
+    ['Hallgrím Square Hotel', 'Njarðargata 61', 4, 1.15, 9.1, 720, 1, 1], ['Blue Fjord Suites', 'Mýrargata 2', 5, 2.0, 9.4, 330, 1, 1], ['Hlemmur Budget Rooms', 'Laugavegur 105', 2, 0.5, 4.5, 910, 0, 0]],
+};
+const HOTEL_PHOTOS = ['images/figma/hotel-1.jpg', 'images/figma/hotel-2.jpg', 'images/figma/hotel-3.jpg'];
+const cityCenter = id => { const ps = CITIES[id].places; return [0, 1].map(k => ps.reduce((s, p) => s + p.ll[k], 0) / ps.length); };
+const miles = (a, b) => { const r = Math.PI / 180; return Math.hypot((b[0] - a[0]) * r * Math.cos((a[1] + b[1]) / 2 * r), (b[1] - a[1]) * r) * 3959; };
+const _shopHotels = {};
+function shopHotels(cityId) {
+  if (_shopHotels[cityId]) return _shopHotels[cityId];
+  const city = CITIES[cityId], c = cityCenter(cityId);
+  return (_shopHotels[cityId] = SHOP_HOTELS[cityId].map(([name, street, stars, rate, score, reviews, refund, breakfast], i) => {
+    const pl = city.places[(i * 2) % city.places.length], ll = [pl.ll[0] + (dpNoise(name + 'x') - 0.5) * 0.012, pl.ll[1] + (dpNoise(name + 'y') - 0.5) * 0.008];
+    return { id: `${cityId}-h${i}`, city: cityId, name, street, stars, rate, score, reviews, refund: !!refund, breakfast: !!breakfast, ll, dist: miles(c, ll), photos: [...[0, 1, 2].map(k => HOTEL_PHOTOS[(i + k) % 3]), city.img] };
+  }));
+}
+const hotelById = id => shopHotels(id.split('-h')[0]).find(h => h.id === id);
+const scoreWord = s => (s >= 9 ? 'Wonderful' : s >= 8.5 ? 'Fabulous' : s >= 8 ? 'Very good' : s >= 7 ? 'Good' : s >= 6 ? 'Pleasant' : 'Poor');
+/* A stay's price for one room: each night at the hotel's rate */
+const hotelTotal = (h, start, end) => dpNights(start, end).reduce((s, n) => s + Math.round(dpDay(h.city, 'stays', n).price * h.rate), 0);
+
+/* Flights to book: the four sample itineraries and two more, priced from the dates' fare. [template, price factor] */
+const SHOP_FLIGHTS = [
+  [FLIGHTS[0], 1], [FLIGHTS[1], 1.06], [FLIGHTS[2], 1.14], [FLIGHTS[3], 1.2],
+  [{ out: { dep: '7:05am', arr: '9:20pm', stops: 1, dur: '12h 15m', via: '1h 40m in LHR' }, back: { dep: '4:50pm', arr: '8:05pm', stops: 1, dur: '11h 15m', via: '1h 5m in LHR' } }, 1.09],
+  [{ out: { dep: '11:55pm', arr: '1:30pm', stops: 0, dur: '9h 35m' }, back: { dep: '6:15pm', arr: '9:40pm', stops: 0, dur: '9h 25m' } }, 1.26],
+];
+const CABINS = [['Economy', 1], ['Premium economy', 1.65], ['Business', 3.4], ['First', 5.2]];
+const durMin = d => { const [, h, m] = d.match(/(\d+)h (\d+)m/) || [0, 0, 0]; return +h * 60 + +m; };
+/* Activities to book: a made-up price per person, free where the place is */
+const actPrice = pl => (/free/i.test(pl.meta) ? 0 : 20 + Math.round(dpNoise(pl.id + 'act') * 16) * 5);
