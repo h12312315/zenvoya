@@ -525,14 +525,22 @@ function pickerHTML(dp, key, extra = '') {
       <div class="dp-pick">${top}${extra}${modal ? cal : ''}${cta}</div>
     </section>`;
 }
-/* In the chat: Zoya's line, then one card: the options, things to do in the season of the chosen dates (a
-   short list; "More activities" shows the rest), and the button that opens the plan. */
+/* In the chat: Zoya's line, then one card: the options, things to do on the chosen dates (what's on then,
+   then the season's places; a short list, and "More activities" shows the rest), and the button that opens
+   the plan. */
 function datesHTML(m, i, chat, text) {
-  const dp = m.dates, season = seasonOf(dpMiOf(dp.start));
+  const dp = m.dates;
+  const row = ({ pl, name, when }) => {
+    const saved = tripOf(chat, pl.city).saved.has(pl.id);
+    return `<div class="loc-card">
+        <button class="loc-open" data-act="spot-modal" data-place="${pl.id}" data-city="${pl.city}">${ph(pl.img, pl.emoji)}<div><b>${esc(name)}</b><span>${when ? `<em>${when}</em> · ${pl.name}` : `📍 ${pl.area}`}</span></div></button>
+        ${saveBtnHTML(pl, saved)}
+      </div>`;
+  };
   return `<div class="flights dp-wrap" data-dp="${i}">${text}
     ${pickerHTML(dp, i, `<div class="dp-high">
       <b class="dp-subhead">Activities you can do</b>
-      <div class="dp-spots ${dp.allSpots ? 'all' : ''}" id="dpSpots${i}">${seasonSpots(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
+      <div class="dp-spots ${dp.allSpots ? 'all' : ''}" id="dpSpots${i}">${dpActivities(dp.cities, dp.start, dp.end != null ? dp.end : dp.start + dp.nights).map(row).join('')}</div>
       <button class="dp-more-link" data-act="dp-all-spots" data-msg="${i}" aria-expanded="${!!dp.allSpots}" aria-controls="dpSpots${i}">${dp.allSpots ? `Fewer activities${ic('keyboard_arrow_up')}` : `More activities${ic('keyboard_arrow_down')}`}</button>
     </div>`)}
   </div>`;

@@ -516,6 +516,44 @@ function seasonSpots(cities, seasonId) {
   return out;
 }
 
+/* What's on: yearly events and seasonal sights per city, as [name, from 'MM-DD', to 'MM-DD', place id]. The
+   place gives the photo and the details; a window may run over New Year. Dates are typical, not exact. */
+const DP_EVENTS = {
+  tokyo: [['Sumida Park cherry blossoms', '03-25', '04-08', 'sensoji'], ['Sanja Matsuri', '05-14', '05-16', 'sensoji'], ['Iris garden in bloom', '06-01', '06-25', 'meiji'],
+    ['Sumida River fireworks', '07-31', '07-31', 'sensoji'], ['Halloween on the crossing', '10-30', '10-31', 'shibuya'], ['Ginkgo avenue turns gold', '11-15', '12-05', 'omotesando'],
+    ['Winter illuminations', '12-01', '12-25', 'omotesando'], ['Year-end market rush', '12-26', '12-31', 'ameyoko'], ['First shrine visit of the year', '01-01', '01-03', 'meiji']],
+  kyoto: [['Cherry blossoms by the river', '03-28', '04-10', 'arashiyama'], ['Gion Matsuri floats', '07-14', '07-24', 'gion'], ['Okuribi bonfires', '08-16', '08-16', 'gion'],
+    ['Autumn colors', '11-15', '12-05', 'kinkakuji'], ['Hanatōro lantern walk', '12-10', '12-19', 'arashiyama'], ['First shrine visit of the year', '01-01', '01-03', 'fushimi']],
+  paris: [['Fashion Week buzz', '03-01', '03-09', 'champs'], ['Printemps des Poètes readings', '03-13', '03-29', 'stgermain'], ['Cherry blossoms on the Champ de Mars', '03-28', '04-12', 'eiffel'],
+    ['Chestnut trees in bloom', '04-10', '05-05', 'champs'], ['Fête de la Musique', '06-21', '06-21', 'marais'], ['Paris Plages by the river', '07-08', '08-22', 'seine'],
+    ['Bastille Day fireworks', '07-14', '07-14', 'eiffel'], ['Heritage Days, free entry', '09-18', '09-19', 'louvre'], ['Montmartre grape harvest festival', '10-06', '10-10', 'montmartre'],
+    ['Christmas lights on the avenue', '11-21', '01-06', 'champs'], ['Saint-Germain Christmas market', '11-26', '12-31', 'stgermain']],
+  rome: [['Holy Week at the Vatican', '03-25', '03-28', 'vatican'], ['Rome’s birthday parade', '04-21', '04-21', 'colosseum'], ['Colosseum by night', '05-01', '10-31', 'colosseum'],
+    ['Festa de’ Noantri', '07-17', '07-26', 'trastevere'], ['Christmas around the fountain', '12-01', '01-06', 'trevi']],
+  barcelona: [['Sant Jordi, books and roses', '04-23', '04-23', 'elborn'], ['Sant Joan beach bonfires', '06-23', '06-23', 'barceloneta'], ['Festa Major de Gràcia', '08-15', '08-21', 'guell'],
+    ['La Mercè festival', '09-22', '09-25', 'elborn']],
+  lisbon: [['Jacarandas in bloom', '05-10', '06-10', 'alfama'], ['Festas de Lisboa', '06-01', '06-30', 'alfama']],
+  santorini: [['Orthodox Easter in Oia', '04-30', '05-02', 'oia'], ['Grape harvest', '08-01', '09-15', 'vineyard']],
+  reykjavik: [['Midnight sun', '06-10', '07-05', 'bluelagoon'], ['Northern lights season', '09-01', '04-15', 'aurora']],
+};
+/* Things to do on the given dates: what's on then first, then the season's places, the order turning with
+   the start day so other dates lead with other places. Each: { pl, name, when } ('when' only for events). */
+function dpActivities(cities, start, end) {
+  const s = dayDate(start), season = seasonOf(s.getUTCFullYear() * 12 + s.getUTCMonth());
+  const fmt = (a, b) => (a === b ? dpOne(a) : dpMon(dayDate(a)) === dpMon(dayDate(b)) ? `${dpOne(a)} – ${dayDate(b).getUTCDate()}` : `${dpOne(a)} – ${dpOne(b)}`);
+  const events = [];
+  cities.forEach(c => (DP_EVENTS[c] || []).forEach(([name, from, to, place]) => {
+    for (let y = s.getUTCFullYear() - 1; y <= dayDate(end).getUTCFullYear(); y++) {
+      const [fm, fd] = from.split('-').map(Number), [tm, td] = to.split('-').map(Number);
+      const a = dayNum(y, fm - 1, fd), b = dayNum(to < from ? y + 1 : y, tm - 1, td);
+      if (a <= end && b >= start) { events.push({ pl: placeById(place), name, when: fmt(a, b) }); break; }
+    }
+  }));
+  const used = new Set(events.map(e => e.pl.id)), spots = seasonSpots(cities, season.id).filter(pl => !used.has(pl.id));
+  const turn = spots.length ? start % spots.length : 0;
+  return [...events, ...[...spots.slice(turn), ...spots.slice(0, turn)].map(pl => ({ pl, name: pl.name }))].slice(0, 10);
+}
+
 /* A request with no dates goes in two steps. First Zoya asks how long (askMsg), unless the request already
    says. Then she sends the date picker (datesMsg) opened on the lowest-price dates for that length.
    mode: 'fares' | 'stays', the wording. then: what she shows once the dates are set ('trips' | 'flights' |
