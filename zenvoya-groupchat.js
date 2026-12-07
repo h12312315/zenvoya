@@ -474,8 +474,14 @@ function pickerHTML(dp, key, extra = '') {
     const opt = (o, i) => `<button class="dp-sum dp-opt ${i === on ? 'on' : ''}" role="radio" aria-checked="${i === on}" data-act="dp-opt" ${at} data-s="${o.start}" data-e="${o.end}">${sumIn(o.start, o.end,
       i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${money(Math.round(o.per))} a night</span>`)}</button>`;
     const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>') : startOnly()}</div>`;
-    top = `<b class="dp-head" id="dpTitle${key}">Suggested plan</b>
-      <div class="dp-opts" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>
+    top = `<div class="dp-high-top">
+        <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
+        <span class="hb-nav">
+          <button class="hb-arrow" data-act="dp-spots" data-row="dp-opts" ${at} data-d="-1" aria-label="Earlier options">${ic('chevron_left')}</button>
+          <button class="hb-arrow" data-act="dp-spots" data-row="dp-opts" ${at} data-d="1" aria-label="More options">${ic('chevron_right')}</button>
+        </span>
+      </div>
+      <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>
       <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}" aria-label="Other dates">Other${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>`;
   }
   let cal = '';
@@ -544,9 +550,17 @@ function renderDates(key, focus) {
     const chat = activeChat(), el = dpRoot(key);
     if (!el) return;
     const was = el.querySelector('.dp-spots'), left = was ? was.scrollLeft : 0;   /* keep the places carousel where it was, unless the season changed */
+    const wasOpts = el.querySelector('.dp-opts'), optsLeft = wasOpts ? wasOpts.scrollLeft : 0, hadMine = !!el.querySelector('div.dp-opt');
     el.outerHTML = msgHTML(chat.messages[+key], +key, chat);
     const now = dpRoot(key).querySelector('.dp-spots');
     if (was && now && was.dataset.season === now.dataset.season) now.scrollLeft = left;
+    /* the options carousel too, unless "Your dates" just came or went at its start; then show the chosen one */
+    const opts = dpRoot(key).querySelector('.dp-opts');
+    if (opts) {
+      if (hadMine === !!opts.querySelector('div.dp-opt')) opts.scrollLeft = optsLeft;
+      const on = opts.querySelector('.dp-opt.on');
+      if (on && (on.offsetLeft < opts.scrollLeft || on.offsetLeft + on.offsetWidth > opts.scrollLeft + opts.clientWidth)) opts.scrollLeft = on.offsetLeft - parseFloat(getComputedStyle(opts).paddingLeft);
+    }
   }
   const f = focus && dpRoot(key).querySelector(focus);
   if (f) f.focus();
@@ -1586,8 +1600,9 @@ const ACTIONS = {
     if (dp.open && d.msg !== 'trip') dpRoot(d.msg).querySelector('.dp-toggle').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });   /* room below for the dropdown */
   },
   /* Places carousel: move by two tiles */
+  /* Places (or options) carousel: move by two tiles */
   'dp-spots': d => {
-    const t = dpRoot(d.msg).querySelector('.dp-spots'), tile = t.querySelector('.loc-card');
+    const t = dpRoot(d.msg).querySelector('.' + (d.row || 'dp-spots')), tile = t.firstElementChild;
     t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
   'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },
