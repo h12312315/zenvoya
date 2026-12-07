@@ -443,8 +443,8 @@ const dpLeft = n => Math.max(DP_FIRST, Math.min(DP_LAST - 1, dpMiOf(n)));   /* t
 /* The picker. In the chat it opens as Zoya's three lowest-price options for the season and length asked
    for, under "Suggested plan"; one is chosen (the lowest, to begin with). Each shows its total, and under it
    the flight fare and the stay as a nightly rate times the nights. Under them, anything extra (activities
-   for the dates, in the chat), then "Other dates" beside "See plan details", which opens the plan.
-   "Other dates" drops down the calendar: checkboxes for which prices each day shows (total, flights, stays;
+   for the dates, in the chat), then "See plan details", which opens the plan. "Other dates", beside the
+   options' arrows, drops down the calendar: checkboxes for which prices each day shows (total, flights, stays;
    any mix) and two months side by side (one above the other where there is no room), so a range can cross
    from one month into the next. In the trip's modal the calendar sits in place. Dates chosen there show as
    "Your dates" at the start of the options.
@@ -467,23 +467,6 @@ function pickerHTML(dp, key, extra = '') {
   };
   const startOnly = h3 => `${h3 ? `<h3 class="dp-dates" id="dpTitle${key}">` : '<span class="dp-dates">'}${ic('calendar_today')}${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}${h3 ? '</h3>' : '</span>'}
       <span class="dp-meta"><span>${copy.next}</span></span>`;
-  let top;
-  if (modal) top = `<div class="dp-sum">${ranged ? sumIn(dp.start, dp.end, `<span>${seasonOf(dpMiOf(dp.start)).name}</span>`, true) : startOnly(true)}</div>`;
-  else {
-    const opts = dpTop(city, dp.season || seasonOf(dpMiOf(dp.start)).id, dp.len || nights);
-    const on = ranged ? opts.findIndex(o => o.start === dp.start && o.end === dp.end) : -1;
-    const opt = (o, i) => `<button class="dp-sum dp-opt ${i === on ? 'on' : ''}" role="radio" aria-checked="${i === on}" data-act="dp-opt" ${at} data-s="${o.start}" data-e="${o.end}">${sumIn(o.start, o.end,
-      i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${money(Math.round(o.per))} a night</span>`)}</button>`;
-    const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>') : startOnly()}</div>`;
-    top = `<div class="dp-high-top">
-        <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
-        <span class="hb-nav">
-          <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="-1" aria-label="Earlier options">${ic('chevron_left')}</button>
-          <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="1" aria-label="More options">${ic('chevron_right')}</button>
-        </span>
-      </div>
-      <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>`;
-  }
   let cal = '';
   if (open) {
     const lines = DP_SHOW.filter(([k]) => dp.show[k]).length;
@@ -516,21 +499,39 @@ function pickerHTML(dp, key, extra = '') {
       ${modal ? `<footer class="dp-foot"><button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Select' : copy.next}</button></footer>` : ''}
     </div>`;
   }
-  const actions = modal ? '' : `<div class="dp-actions">
-      <button class="btn outline lg dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
-      <button class="btn primary lg dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'See plan details' : copy.next}</button>
-    </div>`;
+  let top;
+  if (modal) top = `<div class="dp-sum">${ranged ? sumIn(dp.start, dp.end, `<span>${seasonOf(dpMiOf(dp.start)).name}</span>`, true) : startOnly(true)}</div>`;
+  else {
+    const opts = dpTop(city, dp.season || seasonOf(dpMiOf(dp.start)).id, dp.len || nights);
+    const on = ranged ? opts.findIndex(o => o.start === dp.start && o.end === dp.end) : -1;
+    const opt = (o, i) => `<button class="dp-sum dp-opt ${i === on ? 'on' : ''}" role="radio" aria-checked="${i === on}" data-act="dp-opt" ${at} data-s="${o.start}" data-e="${o.end}">${sumIn(o.start, o.end,
+      i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${money(Math.round(o.per))} a night</span>`)}</button>`;
+    const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>') : startOnly()}</div>`;
+    top = `<div class="dp-high-top dp-plan-top">
+        <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
+        <span class="dp-tools">
+          <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
+          <span class="hb-nav">
+            <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="-1" aria-label="Earlier options">${ic('chevron_left')}</button>
+            <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="1" aria-label="More options">${ic('chevron_right')}</button>
+          </span>
+        </span>
+        ${cal}
+      </div>
+      <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>`;
+  }
+  const cta = modal ? '' : `<button class="btn primary lg block dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'See plan details' : copy.next}</button>`;
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
-      <div class="dp-pick">${top}${extra}${actions}${cal}</div>
+      <div class="dp-pick">${top}${extra}${modal ? cal : ''}${cta}</div>
     </section>`;
 }
-/* In the chat: Zoya's line, then one card: the options, a divider, things to do in the season of the chosen
-   dates (one row of small tiles; "More activities" shows the rest), and the buttons. */
+/* In the chat: Zoya's line, then one card: the options, things to do in the season of the chosen dates (a
+   short list; "More activities" shows the rest), and the button that opens the plan. */
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, season = seasonOf(dpMiOf(dp.start));
   return `<div class="flights dp-wrap" data-dp="${i}">${text}
     ${pickerHTML(dp, i, `<div class="dp-high">
-      <b class="dp-head">Activities you can do</b>
+      <b class="dp-subhead">Activities you can do</b>
       <div class="dp-spots ${dp.allSpots ? 'all' : ''}" id="dpSpots${i}">${seasonSpots(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
       <button class="dp-more-link" data-act="dp-all-spots" data-msg="${i}" aria-expanded="${!!dp.allSpots}" aria-controls="dpSpots${i}">${dp.allSpots ? `Fewer activities${ic('keyboard_arrow_up')}` : `More activities${ic('keyboard_arrow_down')}`}</button>
     </div>`)}
