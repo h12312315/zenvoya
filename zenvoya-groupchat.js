@@ -442,16 +442,17 @@ const dpMiOf = n => { const dt = dayDate(n); return dt.getUTCFullYear() * 12 + d
 const dpLeft = n => Math.max(DP_FIRST, Math.min(DP_LAST - 1, dpMiOf(n)));   /* the calendar's left month, so both months fit the window */
 /* The picker. In the chat it opens as Zoya's three lowest-price options for the season and length asked
    for, under "Suggested plan"; one is chosen (the lowest, to begin with). Each shows its total, and under it
-   the flight fare and the stay as a nightly rate times the nights. "Other" unfolds the calendar under them:
-   checkboxes for which prices each day shows (total, flights, stays; any mix) and two months side by side
-   (one above the other where there is no room), so a range can cross from one month into the next. In the
-   chat it is a dropdown over the card; in the trip's modal it sits in place. Dates
-   chosen there show as "Your dates" above the options. "See plan details" at the bottom opens the plan.
+   the flight fare and the stay as a nightly rate times the nights. Under them, anything extra (activities
+   for the dates, in the chat), then "Other dates" beside "See plan details", which opens the plan.
+   "Other dates" drops down the calendar: checkboxes for which prices each day shows (total, flights, stays;
+   any mix) and two months side by side (one above the other where there is no room), so a range can cross
+   from one month into the next. In the trip's modal the calendar sits in place. Dates chosen there show as
+   "Your dates" at the start of the options.
    A day's total is what a trip of the current length costs if it starts that day; stays are "from" prices
    in tens ("$210~"), so totals are too. dp.mode ('fares' | 'stays') only changes the wording.
    key: the chat message index, or 'trip' for the trip's date modal, where the calendar is always open and
    a Select button confirms the change.
-   extra: anything to add under the dates (the season's highlights, in the chat). */
+   extra: anything to add under the options (in the chat, activities for the chosen dates). */
 function pickerHTML(dp, key, extra = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights, open = modal || dp.open;
@@ -477,12 +478,11 @@ function pickerHTML(dp, key, extra = '') {
     top = `<div class="dp-high-top">
         <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
         <span class="hb-nav">
-          <button class="hb-arrow" data-act="dp-spots" data-row="dp-opts" ${at} data-d="-1" aria-label="Earlier options">${ic('chevron_left')}</button>
-          <button class="hb-arrow" data-act="dp-spots" data-row="dp-opts" ${at} data-d="1" aria-label="More options">${ic('chevron_right')}</button>
+          <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="-1" aria-label="Earlier options">${ic('chevron_left')}</button>
+          <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="1" aria-label="More options">${ic('chevron_right')}</button>
         </span>
       </div>
-      <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>
-      <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}" aria-label="Other dates">Other${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>`;
+      <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>`;
   }
   let cal = '';
   if (open) {
@@ -516,27 +516,22 @@ function pickerHTML(dp, key, extra = '') {
       ${modal ? `<footer class="dp-foot"><button class="btn primary dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Select' : copy.next}</button></footer>` : ''}
     </div>`;
   }
+  const actions = modal ? '' : `<div class="dp-actions">
+      <button class="btn outline lg dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
+      <button class="btn primary lg dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'See plan details' : copy.next}</button>
+    </div>`;
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
-      <div class="dp-pick">${top}${cal}</div>
-      ${extra}
-      ${modal ? '' : `<button class="btn primary lg block dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'See plan details' : copy.next}</button>`}
+      <div class="dp-pick">${top}${extra}${actions}${cal}</div>
     </section>`;
 }
-/* In the chat: Zoya's line, then one card: the picker, a divider, places for that season, and the button
-   that opens the plan. */
+/* In the chat: Zoya's line, then one card: the options, a divider, things to do in the season of the chosen
+   dates (up to six, in rows), and the buttons. */
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, season = seasonOf(dpMiOf(dp.start));
-  const where = dp.cities.length > 2 ? '' : dp.cities.map(id => CITIES[id].name).join(' and ');
   return `<div class="flights dp-wrap" data-dp="${i}">${text}
     ${pickerHTML(dp, i, `<div class="dp-high">
-      <div class="dp-high-top">
-        <b class="dp-head">${season.name}${where ? ' in ' + where : ' highlights'}</b>
-        <span class="hb-nav">
-          <button class="hb-arrow" data-act="dp-spots" data-msg="${i}" data-d="-1" aria-label="Earlier places">${ic('chevron_left')}</button>
-          <button class="hb-arrow" data-act="dp-spots" data-msg="${i}" data-d="1" aria-label="More places">${ic('chevron_right')}</button>
-        </span>
-      </div>
-      <div class="dp-spots no-bar" data-season="${season.id}">${seasonSpots(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
+      <b class="dp-head">Activities you can do</b>
+      <div class="dp-spots" data-season="${season.id}">${seasonSpots(dp.cities, season.id).slice(0, 6).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
     </div>`)}
   </div>`;
 }
@@ -549,12 +544,9 @@ function renderDates(key, focus) {
   else {
     const chat = activeChat(), el = dpRoot(key);
     if (!el) return;
-    const was = el.querySelector('.dp-spots'), left = was ? was.scrollLeft : 0;   /* keep the places carousel where it was, unless the season changed */
     const wasOpts = el.querySelector('.dp-opts'), optsLeft = wasOpts ? wasOpts.scrollLeft : 0, hadMine = !!el.querySelector('div.dp-opt');
     el.outerHTML = msgHTML(chat.messages[+key], +key, chat);
-    const now = dpRoot(key).querySelector('.dp-spots');
-    if (was && now && was.dataset.season === now.dataset.season) now.scrollLeft = left;
-    /* the options carousel too, unless "Your dates" just came or went at its start; then show the chosen one */
+    /* keep the options carousel where it was, unless "Your dates" just came or went at its start; then show the chosen one */
     const opts = dpRoot(key).querySelector('.dp-opts');
     if (opts) {
       if (hadMine === !!opts.querySelector('div.dp-opt')) opts.scrollLeft = optsLeft;
@@ -1600,9 +1592,9 @@ const ACTIONS = {
     if (dp.open && d.msg !== 'trip') dpRoot(d.msg).querySelector('.dp-toggle').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });   /* room below for the dropdown */
   },
   /* Places carousel: move by two tiles */
-  /* Places (or options) carousel: move by two tiles */
-  'dp-spots': d => {
-    const t = dpRoot(d.msg).querySelector('.' + (d.row || 'dp-spots')), tile = t.firstElementChild;
+  /* Options carousel: move by two cards */
+  'dp-scroll': d => {
+    const t = dpRoot(d.msg).querySelector('.dp-opts'), tile = t.firstElementChild;
     t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
   'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },

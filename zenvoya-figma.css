@@ -599,7 +599,10 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-parts { grid-area: 2 / 2; justify-self: end; }
 /* The parts show only their icons; the words stay for screen readers */
 .dp-parts .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.dp-toggle { align-self: flex-start; gap: 2px; padding: 8px 16px; }
+/* Other dates beside See plan details, at the bottom of the card */
+.dp-actions { display: flex; gap: 12px; margin-top: 8px; }
+.dp-actions .btn { flex: 1 1 0; min-width: 0; font-size: 16px; }
+.dp-toggle { gap: 2px; }
 .dp-toggle .ms { font-size: 20px; margin-right: -6px; }
 /* The calendar, unfolded: its own box. Which prices to show and the month arrows, then two months, side by
    side when there is room for a day's prices, one above the other when not. */
@@ -641,11 +644,11 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-day.sel { background: var(--z-purple); }
 .dp-day.sel b, .dp-day.sel span { font-weight: 600; color: var(--z-white); }
 .dp-cta:disabled { background: var(--z-bg); color: var(--z-muted); cursor: default; }
-/* The season's places, under a divider: plain tiles in a row that scrolls sideways, three and a bit in view */
-.dp-high { display: flex; flex-direction: column; gap: 12px; padding-top: 20px; border-top: 1px solid var(--z-line); }
+/* Activities for the chosen dates, under a divider: plain tiles in rows */
+.dp-high { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--z-line); }
 .dp-high-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dp-spots { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -20px; padding: 0 20px; scroll-padding: 0 20px; }
-.dp-spots .loc-card { flex: none; width: calc((100% - 36px) / 3.3); min-width: 132px; max-width: 200px; scroll-snap-align: start; }
+.dp-spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; }
+.dp-spots .loc-card { min-width: 0; }
 .dp-spots .loc-card .ph { height: 122px; }
 .dp-high .loc-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
 .dp-high .save-btn { top: 6px; right: 6px; }
