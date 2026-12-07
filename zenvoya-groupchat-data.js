@@ -416,6 +416,32 @@ function dpBest(cityId, seasonId, nights) {
   }
   return (_dpBest[key] = best);
 }
+/* Zoya's options: the k runs of `nights` with the lowest total that start in the season, cheapest first,
+   none overlapping another (so each is a different week). A run may cross into the next month.
+   Given a range [lo, hi], each start day takes the length with the lowest total per night. */
+const _dpTop = {};
+function dpTop(cityId, seasonId, nights, k = 3) {
+  const key = cityId + seasonId + nights + ':' + k;
+  if (_dpTop[key]) return _dpTop[key];
+  const lens = Array.isArray(nights) ? Array.from({ length: nights[1] - nights[0] + 1 }, (_, i) => nights[0] + i) : [nights];
+  const last = dpMonth(cityId, 'fares', DP_LAST).days.at(-1).n, first = seasonStart(seasonId), runs = [];
+  for (let m = 0; m < 3; m++) dpMonth(cityId, 'fares', first + m).days.forEach(x => {
+    let best = null;
+    lens.forEach(n => {
+      if (x.n + n > last) return;
+      const cost = dpEstimate(cityId, x.n, x.n + n).total[0];
+      if (!best || cost / n < best.per) best = { start: x.n, end: x.n + n, nights: n, cost, per: cost / n, mi: first + m };
+    });
+    if (best) runs.push(best);
+  });
+  runs.sort((a, b) => a.per - b.per || a.start - b.start);
+  const out = [];
+  for (const r of runs) {
+    if (out.every(o => r.end <= o.start || r.start >= o.end)) out.push(r);
+    if (out.length === k) break;
+  }
+  return (_dpTop[key] = out);
+}
 /* A month of totals: what a trip of `nights` costs one person if it starts on each day. The cheapest third
    or so is flagged low, as the fares and rates are. */
 const _dpTotals = {};
@@ -502,12 +528,12 @@ function askMsg({ cities, mode, then, season, place }) {
   return { from: 'zoya', text, choices: mode === 'stays' ? ['2 nights', '4 nights', 'A week', '10 nights'] : ['A weekend', '4 days', 'A week', '10 days', '2 weeks'], ask: { cities, mode, then, season } };
 }
 function datesMsg({ cities, mode, then, nights = 7, season, unsure }) {
-  const s = seasonById(season || SEASON_GUIDE[cities[0]].best), pick = dpBest(cities[0], s.id, nights);
+  const s = seasonById(season || SEASON_GUIDE[cities[0]].best), pick = dpTop(cities[0], s.id, nights)[0];
   const span = pick.nights === 7 ? 'a week' : pick.nights === 14 ? 'two weeks' : `${pick.nights} night${pick.nights === 1 ? '' : 's'}`;
   const lead = unsure ? 'No problem, let’s start with a week.' : season ? `Here’s how ${s.name.toLowerCase()} looks.` : `${s.name} is a great time to go.`;
   return {
     from: 'zoya',
-    text: `${lead} Here are the lowest-price dates for ${span}, flights and stay together.`,
-    dates: { cities, mode, then, mi: pick.mi, start: pick.start, end: pick.end, nights: pick.nights, open: false, show: { total: true, flights: false, stays: false } },
+    text: `${lead} Here are the three lowest-price options for ${span}, flights and stay together.`,
+    dates: { cities, mode, then, season: s.id, len: nights, mi: Math.min(DP_LAST - 1, pick.mi), start: pick.start, end: pick.end, nights: pick.nights, open: false, show: { total: true, flights: false, stays: false } },
   };
 }

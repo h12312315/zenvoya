@@ -566,38 +566,50 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .loc-card:hover { border-color: rgba(108, 0, 246, 0.45); }
 
 /* Date picker: Zoya's reply to a request with no dates (Figma 1083:4273), and the trip's date modal.
-   One card: the chosen dates and their price (and the calendar, unfolded), a divider, the season's places,
-   then the button that opens the plan. */
+   One card: Zoya's date options (and the calendar, unfolded), a divider, the season's places, then the
+   button that opens the plan. */
 .dp-wrap { gap: 16px; }
-.dp { container-type: inline-size; display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
-.dp-pick { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.dp { container: dp / inline-size; display: flex; flex-direction: column; gap: 20px; padding: 20px; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-16); }
+/* With the calendar unfolded, the card grows past the chat column (when the chat has the room) so two months sit side by side */
+.chat-page:not(.has-panel) .msgs { container: msgs / inline-size; }
+@container msgs (min-width: 720px) {
+  .dp-wrap > .dp.open { align-self: center; width: min(920px, 100cqw - 16px); }
+}
+.dp-pick { display: flex; flex-direction: column; gap: 12px; }
 .dp-head { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
-/* Two lines: the dates beside their total, then the length and why beside the parts of the total.
-   "Other" (dates) sits to the right of both. */
-.dp-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: 16px; row-gap: 2px; }
-.dp-sum h3 { grid-area: 1 / 1; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--z-ink); white-space: nowrap; }
-.dp-sum h3 .ms { margin-right: 8px; font-size: 20px; color: var(--z-icon); vertical-align: -3px; }
+/* Zoya's options: one tile each, the chosen one outlined */
+.dp-opts { display: flex; flex-direction: column; gap: 8px; }
+.dp-opt { width: 100%; padding: 12px 16px; text-align: left; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-12); }
+button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
+.dp-opt.on { border-color: var(--z-purple); background: var(--z-purple-50); box-shadow: inset 0 0 0 1px var(--z-purple); }
+/* One set of dates: the dates beside their total, then the length and why beside the parts of the total */
+.dp-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 16px; row-gap: 2px; }
+.dp-dates { grid-area: 1 / 1; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--z-ink); white-space: nowrap; }
+.dp-opt .dp-dates { font-size: 17px; line-height: 24px; }
+.dp-dates .ms { margin-right: 8px; font-size: 20px; color: var(--z-icon); vertical-align: -3px; }
+.dp-opt .dp-dates .ms { font-size: 18px; }
 .dp-total { grid-area: 1 / 2; justify-self: end; display: flex; align-items: baseline; gap: 6px; font-size: 14px; color: var(--z-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dp-total b { font-size: 20px; font-weight: 600; color: var(--z-ink); }
-.dp-toggle { grid-area: 1 / 3 / span 2; align-self: center; gap: 2px; margin-left: 4px; padding: 8px 16px; }
-.dp-toggle .ms { font-size: 20px; margin-right: -6px; }
+.dp-opt .dp-total b { font-size: 18px; }
 .dp-meta, .dp-parts { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--z-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dp-meta { grid-area: 2 / 1; }
 .dp-meta em { font-style: normal; font-weight: 500; color: var(--z-green-deep); }
 .dp-parts { grid-area: 2 / 2; justify-self: end; }
 /* The parts show only their icons; the words stay for screen readers */
 .dp-parts .w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* The calendar, unfolded: its own box, season tabs and all */
-.dp-more { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding: 4px 16px 16px; border: 1px solid var(--z-line); border-radius: var(--z-r-12); }
-.dp-seasons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--z-line); }
-.dp-season { display: flex; flex-direction: column; align-items: center; padding: 10px 4px 8px; margin-bottom: -1px; border-bottom: 2px solid transparent; border-radius: var(--z-r-8) var(--z-r-8) 0 0; color: var(--z-ink); }
-.dp-season b { font-size: 14px; font-weight: 400; line-height: 20px; }
-.dp-season span { font-size: 12px; line-height: 16px; color: var(--z-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dp-season:hover { background: var(--z-purple-50); }
-.dp-season.active { border-bottom-color: var(--z-purple); }
-.dp-season.active b { font-weight: 700; color: var(--z-purple); }
-.dp-month { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dp-month b { font-size: 18px; font-weight: 600; line-height: 1.3; color: var(--z-ink); }
+.dp-toggle { align-self: flex-start; gap: 2px; padding: 8px 16px; }
+.dp-toggle .ms { font-size: 20px; margin-right: -6px; }
+/* The calendar, unfolded: its own box. Which prices to show and the month arrows, then two months, side by
+   side when there is room for a day's prices, one above the other when not. */
+.dp-more { container: dpmore / inline-size; display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding: 16px; border: 1px solid var(--z-line); border-radius: var(--z-r-12); }
+.dp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dp-months { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+@container dpmore (min-width: 720px) {
+  .dp-months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .dp-months .dp-day span { font-size: 11px; }
+  .dp-months .dp-day .ms { margin-right: 1px; font-size: 10px; }
+}
+.dp-mtitle { display: block; margin-bottom: 8px; text-align: center; font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
 .dp-nav { display: flex; gap: 8px; }
 .dp-nav button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--z-line-strong); display: grid; place-items: center; color: var(--z-ink); }
 .dp-nav button .ms { font-size: 20px; }
@@ -628,27 +640,26 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-high { display: flex; flex-direction: column; gap: 12px; padding-top: 20px; border-top: 1px solid var(--z-line); }
 .dp-high-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dp-spots { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -20px; padding: 0 20px; scroll-padding: 0 20px; }
-.dp-spots .loc-card { flex: none; width: calc((100% - 36px) / 3.3); min-width: 132px; scroll-snap-align: start; }
+.dp-spots .loc-card { flex: none; width: calc((100% - 36px) / 3.3); min-width: 132px; max-width: 200px; scroll-snap-align: start; }
 .dp-spots .loc-card .ph { height: 122px; }
 .dp-high .loc-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
 .dp-high .save-btn { top: 6px; right: 6px; }
-/* When the two lines and the button no longer fit side by side, the button moves up beside the heading */
-@container (max-width: 540px) {
-  .dp-toggle { position: absolute; top: -7px; right: 0; margin: 0; }
-}
 /* In a narrow chat column the prices drop a size so every line still fits a day */
-@container (max-width: 400px) {
+@container dp (max-width: 400px) {
   .dp-sum { grid-template-columns: minmax(0, 1fr); }
-  .dp-sum h3, .dp-meta, .dp-total, .dp-parts { grid-area: auto; justify-self: start; }
+  .dp-dates, .dp-meta, .dp-total, .dp-parts { grid-area: auto; justify-self: start; }
   .dp-meta { order: 1; } .dp-total { order: 2; margin-top: 6px; } .dp-parts { order: 3; }
-  .dp-day span, .dp-season span { font-size: 11px; }
+}
+@container dpmore (max-width: 400px) {
+  .dp-day span { font-size: 11px; }
   .dp-day b { font-size: 13px; }
   .dp-grid { gap: 1px; }
 }
 /* The same picker in a modal, opened from the trip's date button */
-.date-modal { position: relative; width: min(660px, 100%); max-height: 100%; overflow-y: auto; background: var(--z-white); border-radius: var(--z-r-20); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
+.date-modal { position: relative; width: min(920px, 100%); max-height: 100%; overflow-y: auto; background: var(--z-white); border-radius: var(--z-r-20); box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
 .date-modal .dp { padding: 24px; border: 0; border-radius: 0; }
 .date-modal .dp-sum { padding-right: 44px; }
+.date-modal .dp-more { padding: 0; border: 0; }
 .dp-foot { display: flex; justify-content: flex-end; }
 .dp-foot .dp-cta { height: 40px; min-width: 120px; padding: 8px 24px; font-size: 16px; }
 .dm-close { position: absolute; right: 12px; top: 12px; }
