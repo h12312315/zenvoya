@@ -644,14 +644,27 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-day.sel { background: var(--z-purple); }
 .dp-day.sel b, .dp-day.sel span { font-weight: 600; color: var(--z-white); }
 .dp-cta:disabled { background: var(--z-bg); color: var(--z-muted); cursor: default; }
-/* Activities for the chosen dates, under a divider: plain tiles in rows */
-.dp-high { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--z-line); }
+/* Activities for the chosen dates, under a divider: one row of small tiles (five, or three in a narrow
+   chat), and "More activities" to show the rest */
+.dp-high { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--z-line); }
 .dp-high-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.dp-spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; }
+.dp-spots { --cols: 5; align-self: stretch; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 14px 10px; }
+.dp-spots:not(.all) > :nth-child(n + 6) { display: none; }
+@container msgs (max-width: 560px) {
+  .dp-spots { --cols: 3; }
+  .dp-spots:not(.all) > :nth-child(n + 4) { display: none; }
+}
 .dp-spots .loc-card { min-width: 0; }
-.dp-spots .loc-card .ph { height: 122px; }
+.dp-spots .loc-open { gap: 6px; }
+.dp-spots .loc-card .ph { height: 76px; border-radius: var(--z-r-10); }
+.dp-spots .loc-card b { font-size: 13px; line-height: 18px; }
+.dp-spots .loc-card span { margin-top: 0; font-size: 12px; line-height: 16px; }
 .dp-high .loc-card { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
-.dp-high .save-btn { top: 6px; right: 6px; }
+.dp-high .save-btn { top: 4px; right: 4px; width: 26px; height: 26px; }
+.dp-high .save-btn .ms { font-size: 15px; }
+.dp-more-link { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--z-purple); }
+.dp-more-link .ms { font-size: 18px; }
+.dp-more-link:hover { text-decoration: underline; }
 /* In a narrow chat column the prices drop a size so every line still fits a day */
 @container msgs (max-width: 440px) {   /* a card under about 400px wide */
   .dp-sum { grid-template-columns: minmax(0, 1fr); }

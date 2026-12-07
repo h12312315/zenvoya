@@ -525,13 +525,14 @@ function pickerHTML(dp, key, extra = '') {
     </section>`;
 }
 /* In the chat: Zoya's line, then one card: the options, a divider, things to do in the season of the chosen
-   dates (up to six, in rows), and the buttons. */
+   dates (one row of small tiles; "More activities" shows the rest), and the buttons. */
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, season = seasonOf(dpMiOf(dp.start));
   return `<div class="flights dp-wrap" data-dp="${i}">${text}
     ${pickerHTML(dp, i, `<div class="dp-high">
       <b class="dp-head">Activities you can do</b>
-      <div class="dp-spots" data-season="${season.id}">${seasonSpots(dp.cities, season.id).slice(0, 6).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
+      <div class="dp-spots ${dp.allSpots ? 'all' : ''}" id="dpSpots${i}">${seasonSpots(dp.cities, season.id).map(pl => spotCardHTML(pl, tripOf(chat, pl.city), 'spot-modal')).join('')}</div>
+      <button class="dp-more-link" data-act="dp-all-spots" data-msg="${i}" aria-expanded="${!!dp.allSpots}" aria-controls="dpSpots${i}">${dp.allSpots ? `Fewer activities${ic('keyboard_arrow_up')}` : `More activities${ic('keyboard_arrow_down')}`}</button>
     </div>`)}
   </div>`;
 }
@@ -1597,6 +1598,7 @@ const ACTIONS = {
     const t = dpRoot(d.msg).querySelector('.dp-opts'), tile = t.firstElementChild;
     t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
+  'dp-all-spots': d => { const dp = dpOf(d.msg); dp.allSpots = !dp.allSpots; renderDates(d.msg, '.dp-more-link'); },
   'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },
   'trip-dates': (d, el) => openDateModal(el),
   'date-close': closeDateModal,
