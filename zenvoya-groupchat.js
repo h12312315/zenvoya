@@ -493,7 +493,7 @@ function dpCalHTML(dp, key, foot = '') {
 /* The picker. In the chat it opens as Zoya's three lowest-price options for the season and length asked
    for, under "Suggested plan"; one is chosen (the lowest, to begin with). Each shows its total, and under it
    the flight fare and the stay as a nightly rate times the nights. Under them, anything extra (activities
-   for the dates, in the chat), then "See plan details", which opens the plan. "Other dates", beside the
+   for the dates, in the chat), then "Build this plan", which has Zoya plan the trip. "Other dates", beside the
    options' arrows, drops down the calendar: checkboxes for which prices each day shows (total, flights, stays;
    any mix) and two months side by side (one above the other where there is no room), so a range can cross
    from one month into the next. In the trip's modal the calendar sits in place. Dates chosen there show as
@@ -540,7 +540,7 @@ function pickerHTML(dp, key, extra = '', lead = '') {
       </div>
       <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>`;
   }
-  const cta = modal ? '' : `<button class="btn primary lg block dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'See plan details' : copy.next}</button>`;
+  const cta = modal ? '' : `<button class="btn primary lg block dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Build this plan' : copy.next}</button>`;
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
       ${lead}<div class="dp-pick">${top}${extra}${modal ? cal : ''}${cta}</div>
     </section>`;
@@ -548,14 +548,14 @@ function pickerHTML(dp, key, extra = '', lead = '') {
 /* In the chat: Zoya's line, then one card. At the top, the destination: a squircle photo, its name, how long
    the chosen dates are, Zoya's one-line pitch, and "Why you'll love it" for the longer pitch in a modal.
    Under it, things to do on the chosen dates (what's on then, then the season's places) in a one-row
-   carousel. Then the plan: the options, and the button that has Zoya put the trip together. */
+   carousel. Then, under a rule, the plan: the options, and "Build this plan", which has Zoya put the trip together. */
 const destName = ids => ids.map(id => CITIES[id].name).join(' & ');
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, city = CITIES[dp.cities[0]], end = dp.end != null ? dp.end : dp.start + dp.nights;
   const season = seasonOf(dpMiOf(dp.start)).name;
   /* small chips, so the plan below stays the main thing; the place's modal has Save */
   const tile = ({ pl, name, when }) => `<button class="dp-tile" role="listitem" data-act="spot-modal" data-place="${pl.id}" data-city="${pl.city}">${ph(pl.img, pl.emoji)}<span><b>${esc(name)}</b><small>${when ? `<em>${when}</em>` : pl.area}</small></span></button>`;
-  const lead = `<div class="dp-dest">
+  const lead = `<div class="dp-top"><div class="dp-dest">
       ${ph(city.img, city.flag, 'dp-dest-ph')}
       <div class="dp-dest-text">
         <b class="dp-dest-name">${destName(dp.cities)}</b>
@@ -565,14 +565,12 @@ function datesHTML(m, i, chat, text) {
       </div>
     </div>
     <div class="dp-high">
-      <div class="dp-high-top"><b class="dp-subhead" id="dpActs${i}">Activities you can do</b>
-        <span class="hb-nav sm">
-          <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="-1" aria-label="Earlier activities">${ic('chevron_left')}</button>
-          <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="1" aria-label="More activities">${ic('chevron_right')}</button>
-        </span>
-      </div>
-      <div class="dp-spots no-bar" role="list" aria-labelledby="dpActs${i}">${dpActivities(dp.cities, dp.start, end).map(tile).join('')}</div>
-    </div>`;
+      <div class="dp-spots no-bar" role="list" aria-label="Activities you can do on these dates">${dpActivities(dp.cities, dp.start, end).map(tile).join('')}</div>
+      <span class="hb-nav sm">
+        <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="-1" aria-label="Earlier activities">${ic('chevron_left')}</button>
+        <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="1" aria-label="More activities">${ic('chevron_right')}</button>
+      </span>
+    </div></div>`;
   return `<div class="flights dp-wrap" data-dp="${i}">${text}${pickerHTML(dp, i, '', lead)}</div>`;
 }
 /* key is a chat message index, 'trip' for the trip's date modal, or 'shop' for the Booking page's open date field */
@@ -634,7 +632,7 @@ function setTripDates(dp) {
   if (state.page === 'chat') renderChatCol();   /* the trip's card in the chat shows its length */
   loadSheet(`Updating ${CITIES[t.cityId].name} to ${dpShort(t.start, tripEnd(t))}`);
 }
-/* See plan details, on the picker in the chat: the dates go in as your reply, Zoya thinks for a moment, then
+/* Build this plan, on the picker in the chat: the dates go in as your reply, Zoya thinks for a moment, then
    sends the trip's card (one per city), the trip now on those dates. The card opens the trip's shell, on the
    tab the request was about (flights, stays, or the overview). */
 const PLAN_TAB = { flights: 'Flights', hotels: 'Stays' };
@@ -1559,7 +1557,7 @@ function closeSpotModal() {
 
 /* "Why you'll love it", from the top of Zoya's date suggestions: her pitch for the place on the chosen
    dates. Per city: a headline and a short editorial, what the season is like, what's on while you're there,
-   and the places not to miss. The footer plans the trip, as "See plan details" does. */
+   and the places not to miss. The footer plans the trip, as "Build this plan" does. */
 function renderGuide() {
   const el = $('#guideModal'), g = state.guide;
   el.classList.toggle('open', !!g);
@@ -1584,7 +1582,7 @@ function renderGuide() {
   el.innerHTML = `<div class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="gdTitle">
     <div class="gd-hero">${ph(city.img, city.flag)}<div class="gd-hero-text"><span>Zoya’s take</span><h2 id="gdTitle">Why you’ll love ${destName(dp.cities)}</h2><p>${plural(days, 'day')}${dp.end != null ? ` · ${dpRange(dp.start, dp.end)}` : ''} · ${season.name}</p></div></div>
     <div class="gd-body">${dp.cities.map(cityHTML).join('')}</div>
-    <div class="sm-foot"><button class="btn lg secondary" data-act="guide-close">Close</button><button class="btn lg primary" data-act="guide-plan" ${dp.end != null ? '' : 'disabled'}>See plan details</button></div>
+    <div class="sm-foot"><button class="btn lg secondary" data-act="guide-close">Close</button><button class="btn lg primary" data-act="guide-plan" ${dp.end != null ? '' : 'disabled'}>Build this plan</button></div>
     <button class="round-btn sm-close" data-act="guide-close" aria-label="Close">${ic('close')}</button>
   </div>`;
 }
