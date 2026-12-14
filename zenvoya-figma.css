@@ -579,8 +579,9 @@ button.flight-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-opts { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; margin: -2px -20px -6px; padding: 2px 20px 6px; scroll-padding: 0 20px; }
 .dp-sum.dp-opt { position: relative; flex: none; width: calc((100% - 24px) / 2.4); min-width: 212px; max-width: 260px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; text-align: left; background: var(--z-white); border: 1px solid var(--z-line); border-radius: var(--z-r-12); box-shadow: var(--z-shadow-card); }
 .dp-opt .dp-dates { order: 0; white-space: normal; }
-.dp-opt .dp-meta { order: 1; }
-.dp-opt .dp-total { order: 2; margin-top: 10px; }
+.dp-opt .dp-meta { order: -1; }   /* why it's an option, above its dates */
+.dp-opt .dp-total { order: 2; margin-top: 10px; flex-wrap: wrap; row-gap: 0; font-size: 13px; line-height: 18px; }
+.dp-opt .dp-total > span:first-child { flex-basis: 100%; }   /* "Total" above the amount */
 .dp-opt .dp-parts { order: 3; }
 button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-opt.on { border-color: var(--z-purple); background: var(--z-purple-50); box-shadow: inset 0 0 0 1px var(--z-purple); }
@@ -650,11 +651,14 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
    her longer pitch */
 .dp-top { display: flex; flex-direction: column; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--z-line); }
 .dp-dest { display: flex; align-items: center; gap: 16px; }
-.dp-dest-ph { width: 98px; height: 98px; flex: none; border-radius: 28px; }   /* about as tall as the four lines beside it */
-@supports (corner-shape: squircle) { .dp-dest-ph { border-radius: 50%; corner-shape: squircle; } }
-.dp-dest-text { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.dp-dest-ph { width: 80px; height: 80px; flex: none; border-radius: 18px; }   /* as tall as the lines beside it */
+@supports (corner-shape: squircle) { .dp-dest-ph { border-radius: 32%; corner-shape: squircle; } }
+.dp-dest-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .dp-dest-name { font-family: var(--z-font-display); font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--z-ink); }
-.dp-dest-meta { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--z-muted); }
+.dp-dest-row { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dp-dest-meta { display: flex; align-items: center; gap: 16px; flex: none; font-size: 16px; font-weight: 500; line-height: 24px; color: var(--z-ink); }
+.dp-dest-meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.dp-dest-meta .ms { font-size: 20px; color: var(--z-icon); }
 .dp-dest-text p { margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--z-ink); }
 .dp-dest-text .dp-more-link { margin-top: 4px; }
 
@@ -671,7 +675,7 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-tile small { font-size: 11px; line-height: 14px; color: var(--z-muted); }
 .dp-tile em { font-style: normal; font-weight: 500; color: var(--z-purple); }
 .car { position: relative; }
-.car-arrow { position: absolute; z-index: 3; top: 50%; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; display: grid; place-items: center; background: var(--z-white); border: 1px solid var(--z-line); box-shadow: var(--z-shadow-raised); color: var(--z-ink); transition: opacity 0.15s, transform 0.15s; }
+.car-arrow { position: absolute; z-index: 3; top: 50%; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; display: grid; place-items: center; background: var(--z-white); border: 1px solid var(--z-line); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12), 0 6px 16px rgba(0, 0, 0, 0.22); color: var(--z-ink); transition: opacity 0.15s, transform 0.15s; }
 .car-arrow .ms { font-size: 20px; }
 .car-arrow:hover { transform: scale(1.06); }
 .car-arrow.l { left: -8px; } .car-arrow.r { right: -8px; }

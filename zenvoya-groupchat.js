@@ -508,12 +508,12 @@ function pickerHTML(dp, key, extra = '', lead = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights, open = modal || dp.open;
   /* One set of dates: the dates beside their total, then the length (and why) beside the flight and stay parts */
-  const sumIn = (start, end, meta, h3) => {
+  const sumIn = (start, end, meta, h3, nightsToo = true) => {
     const est = dpEstimate(city, start, end), n = end - start, per = Math.round(est.stay[0] / n);
     const dates = `${ic('calendar_today')}${dpRange(start, end)}`;
     return `${h3 ? `<h3 class="dp-dates" id="dpTitle${key}">${dates}</h3>` : `<span class="dp-dates">${dates}</span>`}
       <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
-      <span class="dp-meta"><span>${plural(n, 'night')}</span><i class="dot s3"></i>${meta}</span>
+      <span class="dp-meta">${nightsToo ? `<span>${plural(n, 'night')}</span><i class="dot s3"></i>` : ''}${meta}</span>
       <span class="dp-parts"><span>${ic('flight')}<span class="w">Flights </span>${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}<span class="w">Stays </span>${money(per)}~ × ${n}<span class="w"> nights</span></span></span>`;
   };
   const startOnly = h3 => `${h3 ? `<h3 class="dp-dates" id="dpTitle${key}">` : '<span class="dp-dates">'}${ic('calendar_today')}${dpOne(dp.start)}, ${dayDate(dp.start).getUTCFullYear()}${h3 ? '</h3>' : '</span>'}
@@ -524,9 +524,10 @@ function pickerHTML(dp, key, extra = '', lead = '') {
   else {
     const opts = dpTop(city, dp.season || seasonOf(dpMiOf(dp.start)).id, dp.len || nights);
     const on = ranged ? opts.findIndex(o => o.start === dp.start && o.end === dp.end) : -1;
+    /* Above each option's dates, why it's there; its length only where it differs from the first */
     const opt = (o, i) => `<button class="dp-sum dp-opt ${i === on ? 'on' : ''}" role="radio" aria-checked="${i === on}" data-act="dp-opt" ${at} data-s="${o.start}" data-e="${o.end}">${sumIn(o.start, o.end,
-      i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${money(Math.round(o.per))} a night</span>`)}</button>`;
-    const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>') : startOnly()}</div>`;
+      i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${plural(o.nights, 'night')}</span><i class="dot s3"></i><span>${money(Math.round(o.per))} a night</span>`, false, false)}</button>`;
+    const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>', false, dp.end - dp.start !== opts[0].nights) : startOnly()}</div>`;
     top = `<div class="dp-high-top dp-plan-top">
         <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
         <span class="dp-tools">
@@ -560,6 +561,7 @@ addEventListener('resize', () => syncCars());
    the chosen dates are, Zoya's one-line pitch, and "Why you'll love it" for the longer pitch in a modal.
    Under it, things to do on the chosen dates (what's on then, then the season's places) in a one-row
    carousel. Then, under a rule, the plan: the options, and "Build this plan", which has Zoya put the trip together. */
+const SEASON_ICON = { spring: 'local_florist', summer: 'sunny', fall: 'eco', winter: 'ac_unit' };
 const destName = ids => ids.map(id => CITIES[id].name).join(' & ');
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, city = CITIES[dp.cities[0]], end = dp.end != null ? dp.end : dp.start + dp.nights;
@@ -569,8 +571,8 @@ function datesHTML(m, i, chat, text) {
   const lead = `<div class="dp-top"><div class="dp-dest">
       ${ph(city.img, city.flag, 'dp-dest-ph')}
       <div class="dp-dest-text">
-        <b class="dp-dest-name">${destName(dp.cities)}</b>
-        <span class="dp-dest-meta">${dp.end != null ? plural(end - dp.start + 1, 'day') : `${plural(dp.nights + 1, 'day')} or so`}<i class="dot s3"></i>${season}</span>
+        <div class="dp-dest-row"><b class="dp-dest-name">${destName(dp.cities)}</b>
+          <span class="dp-dest-meta"><span>${ic('calendar_today')}${dp.end != null ? plural(end - dp.start + 1, 'day') : `${plural(dp.nights + 1, 'day')} or so`}</span><span>${ic(SEASON_ICON[seasonOf(dpMiOf(dp.start)).id])}${season}</span></span></div>
         <p>${CITY_PITCH[city.id].line}</p>
         <button class="dp-more-link" data-act="dp-guide" data-msg="${i}" aria-haspopup="dialog">Why you’ll love ${dp.cities.length > 1 ? 'it' : city.name}${ic('chevron_right')}</button>
       </div>
