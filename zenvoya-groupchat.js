@@ -1654,7 +1654,7 @@ function renderGuide() {
     return `<article class="gd-city" data-city="${id}">
         <span class="gd-eyebrow">${c.flag} ${c.name}, ${c.country}</span>
         <h3>${pitch.head}</h3>
-        ${pitch.body.map(t => `<p>${t}</p>`).join('')}
+        <p>${pitch.body}</p>
         <h4>${ic('calendar_today')}${season.name} in ${c.name}</h4>
         <p>${SEASON_GUIDE[id][season.id][0]}</p>
         ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><button data-act="guide-spot" data-place="${a.pl.id}" data-city="${id}">${n(a.pl)}<em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span>${ic('chevron_right')}</button></li>`).join('')}</ul>` : ''}

@@ -626,32 +626,24 @@ const durMin = d => { const [, h, m] = d.match(/(\d+)h (\d+)m/) || [0, 0, 0]; re
 const actPrice = pl => (/free/i.test(pl.meta) ? 0 : 20 + Math.round(dpNoise(pl.id + 'act') * 16) * 5);
 
 /* Zoya's pitch for a place, at the top of her date suggestions: a one-liner, and for the "Why you'll love it"
-   modal a headline and a short editorial. */
+   modal a headline and a one-paragraph editorial. */
 const CITY_PITCH = {
   tokyo: { line: 'Neon nights, quiet shrines and the best food city on earth, all a train ride apart.', head: 'A city that never runs out of surprises',
-    body: ['Tokyo rewards curiosity. One minute you’re crossing the busiest intersection in the world, the next you’re in a cedar forest around a hundred-year-old shrine. Every neighborhood feels like its own small town, with its own food, shops and late-night bars.',
-      'Days here run on trains and snacks: a sushi breakfast at the outer market, temples in Asakusa, vintage shopping in Harajuku, then yakitori under the tracks. It’s spotless, safe and easy to get around, even with no Japanese at all.'] },
+    body: 'Tokyo rewards curiosity. One minute you’re crossing the busiest intersection in the world, the next you’re in a cedar forest around a hundred-year-old shrine. Every neighborhood feels like its own small town, with its own food, shops and late-night bars.' },
   kyoto: { line: 'Temple gardens, lantern-lit lanes and the slowest, loveliest pace in Japan.', head: 'Old Japan, still very much alive',
-    body: ['Kyoto was the imperial capital for a thousand years, and it shows: well over a thousand temples, wooden teahouses in Gion, and vermilion gates climbing the mountain at Fushimi Inari.',
-      'Start early to have the famous sights almost to yourself, then give the afternoons to what Kyoto does best: tea, long dinners, bamboo groves and slow walks along the river.'] },
+    body: 'Kyoto was the imperial capital for a thousand years, and it shows: well over a thousand temples, wooden teahouses in Gion, and vermilion gates climbing the mountain at Fushimi Inari.' },
   paris: { line: 'Long lunches, late museum nights and riverside walks in between.', head: 'The city that taught the world to linger',
-    body: ['Paris is best taken slowly. Mornings on a café terrace, afternoons lost in the Louvre or the lanes of Le Marais, and evenings by the Seine as the Eiffel Tower sparkles on the hour.',
-      'Every arrondissement has its own character, from the artists’ hill of Montmartre to the bookshops of Saint-Germain, and nearly all of it is walkable. Come hungry: the bakeries, bistros and wine bars are the real itinerary.'] },
+    body: 'Paris is best taken slowly. Mornings on a café terrace, afternoons lost in the Louvre or the lanes of Le Marais, and evenings by the Seine as the Eiffel Tower sparkles on the hour.' },
   rome: { line: 'Two thousand years of history, with gelato and carbonara on every corner.', head: 'An open-air museum you can eat your way through',
-    body: ['In Rome you turn a corner and find a ruin older than most countries. The Colosseum and the Vatican are unmissable, but the magic is in the piazzas and fountains in between.',
-      'Evenings belong to Trastevere: ivy-covered lanes, long dinners outside and a slow stroll to finish. Toss a coin in the Trevi and you’re promised a return trip.'] },
+    body: 'In Rome you turn a corner and find a ruin older than most countries. The Colosseum and the Vatican are unmissable, but the magic is in the piazzas and fountains in between.' },
   barcelona: { line: 'Gaudí in the morning, the beach by afternoon, and dinner at ten.', head: 'Beach city, design city, night-owl city',
-    body: ['Few cities mix it like Barcelona: Gaudí’s fantastical buildings in the morning, a swim at Barceloneta in the afternoon, and tapas through El Born late into the night.',
-      'The old quarter’s lanes hide tiny bars and squares, Park Güell looks out over the whole city, and the Sagrada Família is worth the trip on its own.'] },
+    body: 'Few cities mix it like Barcelona: Gaudí’s fantastical buildings in the morning, a swim at Barceloneta in the afternoon, and tapas through El Born late into the night.' },
   lisbon: { line: 'Sunlit hills, tiled streets, fado at night and custard tarts all day.', head: 'Europe’s sunniest capital, at an easy pace',
-    body: ['Lisbon climbs seven hills, and every one ends in a viewpoint. Ride the old yellow trams through Alfama, follow the sound of fado down the alleys, and stop for pastéis de nata warm from the oven.',
-      'Day trips are easy too: the fairy-tale palaces of Sintra are forty minutes away, and the beaches of the coast are even closer.'] },
+    body: 'Lisbon climbs seven hills, and every one ends in a viewpoint. Ride the old yellow trams through Alfama, follow the sound of fado down the alleys, and stop for pastéis de nata warm from the oven.' },
   santorini: { line: 'Whitewashed cliffs, caldera sunsets and some of Greece’s best wine.', head: 'The sunset everyone talks about is real',
-    body: ['Santorini sits on the rim of a sunken volcano, its white villages spilling down cliffs above a deep blue caldera. Sunset in Oia is the famous one, but nearly every terrace on the island has a view.',
-      'Spend the days on red and black sand beaches, sailing around the caldera, and tasting crisp white wine at the volcanic vineyards.'] },
+    body: 'Santorini sits on the rim of a sunken volcano, its white villages spilling down cliffs above a deep blue caldera. Sunset in Oia is the famous one, but nearly every terrace on the island has a view.' },
   reykjavik: { line: 'Northern lights, hot lagoons and waterfalls an hour from town.', head: 'Fire, ice and a very cozy capital',
-    body: ['Reykjavik is small, colorful and the perfect base for some of the wildest landscapes in Europe. The Golden Circle, with its geysers and the thundering Gullfoss falls, is an easy day out.',
-      'Come back to geothermal pools, Nordic food and, in the dark months, a real chance of the northern lights over the city.'] },
+    body: 'Reykjavik is small, colorful and the perfect base for some of the wildest landscapes in Europe. The Golden Circle, with its geysers and the thundering Gullfoss falls, is an easy day out.' },
 };
 
 /* What a day there costs one person beyond flights and the stay: food, getting around, tickets. Rough. */
