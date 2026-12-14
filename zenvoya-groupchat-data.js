@@ -657,3 +657,10 @@ function seasonCosts(cityId, nights) {
     return { s, avg: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length / 10) * 10, low: Math.min(...totals) };
   });
 }
+
+/* Photos of a city in a season, for the strip under "Spring in Tokyo" in the guide: { img, name, desc }.
+   A city and season with none here shows the photos of that season's places instead. */
+const SEASON_PHOTOS = {};
+const seasonPhotos = (id, sid) => (SEASON_PHOTOS[id] && SEASON_PHOTOS[id][sid])
+  || [...SEASON_GUIDE[id][sid][1].map(placeById), ...CITIES[id].places.filter(p => !p.extra)]
+    .filter((p, k, all) => p && p.img && all.indexOf(p) === k).slice(0, 6).map(p => ({ img: p.img, name: p.name, desc: p.desc }));

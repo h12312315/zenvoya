@@ -1357,3 +1357,10 @@ button.hotel-item:hover { border-color: rgba(108, 0, 246, 0.45); }
   .gd-main { flex: 1; }
   .gd-map { display: none; }
 }
+
+/* The season's photos in the guide: a row of small squares, each opening the photo viewer (above the guide) */
+#lightbox { z-index: 90; }
+.gd-shots { display: flex; gap: 8px; overflow-x: auto; margin: 4px -28px 0; padding: 0 28px; scroll-padding: 0 28px; }
+.gd-shot { flex: none; width: 84px; height: 84px; border-radius: var(--z-r-10); background: var(--z-bg) center / cover no-repeat; transition: transform 0.15s, box-shadow 0.15s; }
+.gd-shot:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18); }
+.gd-shot:focus-visible { outline: 2px solid var(--z-purple); outline-offset: 2px; }

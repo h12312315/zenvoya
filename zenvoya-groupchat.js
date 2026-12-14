@@ -1657,6 +1657,7 @@ function renderGuide() {
         <p>${pitch.body}</p>
         <h4>${ic('calendar_today')}${season.name} in ${c.name}</h4>
         <p>${SEASON_GUIDE[id][season.id][0]}</p>
+        <div class="gd-shots no-bar" role="group" aria-label="${season.name} in ${c.name}, photos">${seasonPhotos(id, season.id).map((x, k) => `<button class="gd-shot" data-act="gallery" data-kind="season" data-id="${id}:${season.id}" data-i="${k}" style="background-image:url('${x.img}')" aria-label="View photo: ${esc(x.name)}"></button>`).join('')}</div>
         ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><button data-act="guide-spot" data-place="${a.pl.id}" data-city="${id}">${n(a.pl)}<em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span>${ic('chevron_right')}</button></li>`).join('')}</ul>` : ''}
         ${costHTML(id)}
         <h4>${ic('bookmark')}Don’t miss</h4>
@@ -1890,8 +1891,9 @@ const ACTIONS = {
     renderSheet();
   },
   gallery: d => {
-    const city = d.kind === 'city' ? CITIES[d.id] : null, place = city ? null : placeById(d.id);
-    state.gallery = { items: city ? cityPhotos(city) : placePhotos(place), i: +d.i, title: (city || place).name };
+    const city = d.kind === 'city' ? CITIES[d.id] : null, place = city || d.kind === 'season' ? null : placeById(d.id);
+    if (d.kind === 'season') { const [id, sid] = d.id.split(':'); state.gallery = { items: seasonPhotos(id, sid), i: +d.i, title: `${seasonById(sid).name} in ${CITIES[id].name}` }; }
+    else state.gallery = { items: city ? cityPhotos(city) : placePhotos(place), i: +d.i, title: (city || place).name };
     renderGallery();
     $('#lightbox .lb-close').focus();
   },
