@@ -41,7 +41,7 @@ function makeChat(name, members = []) {
   return { id: 'chat' + (++_uid), name, named: !!name, members: [...members], messages: [{ from: 'zoya', text: GREETING }], trips: [], tripState: {}, panel: null };
 }
 
-const state = { page: 'home', chats: [], activeChatId: null, listCollapsed: false, cartOpen: false, cart: CART_SEED.map(i => ({ ...i })), pop: null, popRect: null, friend: null, gallery: null, spot: null, dateModal: null, tripReturn: { page: 'home', chatId: null, panel: null }, attach: { home: [], chat: [] }, pickFor: 'chat' };
+const state = { page: 'home', chats: [], activeChatId: null, listCollapsed: false, cartOpen: false, cart: CART_SEED.map(i => ({ ...i })), pop: null, popRect: null, friend: null, gallery: null, spot: null, dateModal: null, guide: null, tripReturn: { page: 'home', chatId: null, panel: null }, attach: { home: [], chat: [] }, pickFor: 'chat' };
 
 (function seed() {
   const japan = makeChat('Japan trip');
@@ -118,13 +118,14 @@ function tripOf(chat, cityId) {
 const allTrips = () => state.chats.flatMap(c => c.trips.map(cityId => ({ chat: c, city: CITIES[cityId] })));
 
 /* ───────── Shared components ───────── */
-function tripCardHTML(city, chat, { selected = false, raised = false } = {}) {
-  const days = chat && chat.tripState[city.id] ? chat.tripState[city.id].days : city.days;
-  return `<button class="trip-card ${raised ? 'raised' : ''} ${selected ? 'selected' : ''}" data-act="open-trip" data-city="${city.id}" ${chat ? `data-chat="${chat.id}"` : ''}>
+/* when: show the trip's dates (on the card Zoya sends once she has planned it). tab: the shell's tab it opens on. */
+function tripCardHTML(city, chat, { selected = false, raised = false, when = false, tab = '' } = {}) {
+  const t = chat && chat.tripState[city.id], days = t ? t.days : city.days;
+  return `<button class="trip-card ${raised ? 'raised' : ''} ${selected ? 'selected' : ''}" data-act="open-trip" data-city="${city.id}" ${chat ? `data-chat="${chat.id}"` : ''} ${tab ? `data-tab="${tab}"` : ''}>
     ${ph(city.img)}
     <div class="trip-card-body">
       <div class="trip-card-top"><b>${city.name}</b><span>${days} day</span></div>
-      <span>${city.flag} ${city.country}</span>
+      <span>${city.flag} ${city.country}${when && t ? `<i class="dot s3"></i>${dpShort(t.start, tripEnd(t))}` : ''}</span>
       <p>${city.blurb}</p>
     </div>
   </button>`;
@@ -396,13 +397,13 @@ function msgHTML(m, i, chat) {
     return `<div class="msg me">${body}${group ? avatarHTML(ME, 28) : ''}</div>`;
   }
   if (m.from !== 'zoya') return `<div class="msg friend">${avatarHTML(personById(m.from), 28)}<div class="bubble">${esc(m.text)}</div></div>`;
-  const text = `<div class="msg from-zoya">${group ? zoyaSVG() : ''}${m.typing ? '<span class="typing" aria-label="Zoya is typing"><i></i><i></i><i></i></span>' : `<span>${esc(m.text)}</span>`}</div>`;
+  const text = `<div class="msg from-zoya">${group ? zoyaSVG() : ''}${m.typing ? `<span class="typing" aria-label="${m.thinking ? 'Zoya is thinking' : 'Zoya is typing'}"><i></i><i></i><i></i></span>${m.thinking ? `<span class="thinking">${m.thinking}…</span>` : ''}` : `<span>${esc(m.text)}</span>`}</div>`;
   if (m.dates) return datesHTML(m, i, chat, text);
   /* Quick replies to a question from Zoya, while it is still the last thing said */
   if (m.choices) return i === chat.messages.length - 1 ? `<div class="flights">${text}<div class="chips">${m.choices.map(c => `<button class="chip" data-act="chip" data-text="${c}">${c}</button>`).join('')}</div></div>` : text;
   if (m.cards) {
     const p = chat.panel;
-    return text + m.cards.map(id => tripCardHTML(CITIES[id], chat, { raised: true, selected: !!p && p.type === 'trip' && p.cityId === id })).join('');
+    return text + m.cards.map(id => tripCardHTML(CITIES[id], chat, { raised: true, selected: !!p && p.type === 'trip' && p.cityId === id, when: m.planned, tab: m.tab })).join('');
   }
   if (m.flights) {
     const city = CITIES[m.flights.dest], p = chat.panel;
@@ -501,8 +502,9 @@ function dpCalHTML(dp, key, foot = '') {
    in tens ("$210~"), so totals are too. dp.mode ('fares' | 'stays') only changes the wording.
    key: the chat message index, or 'trip' for the trip's date modal, where the calendar is always open and
    a Select button confirms the change.
-   extra: anything to add under the options (in the chat, activities for the chosen dates). */
-function pickerHTML(dp, key, extra = '') {
+   extra: anything to add under the options. lead: anything above them (in the chat, the destination and
+   things to do on the chosen dates). */
+function pickerHTML(dp, key, extra = '', lead = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights, open = modal || dp.open;
   /* One set of dates: the dates beside their total, then the length (and why) beside the flight and stay parts */
@@ -540,28 +542,43 @@ function pickerHTML(dp, key, extra = '') {
   }
   const cta = modal ? '' : `<button class="btn primary lg block dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'See plan details' : copy.next}</button>`;
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
-      <div class="dp-pick">${top}${extra}${modal ? cal : ''}${cta}</div>
+      ${lead}<div class="dp-pick">${top}${extra}${modal ? cal : ''}${cta}</div>
     </section>`;
 }
-/* In the chat: Zoya's line, then one card: the options, things to do on the chosen dates (what's on then,
-   then the season's places; a short list, and "More activities" shows the rest), and the button that opens
-   the plan. */
+/* In the chat: Zoya's line, then one card. At the top, the destination: a squircle photo, its name, how long
+   the chosen dates are, Zoya's one-line pitch, and "Why you'll love it" for the longer pitch in a modal.
+   Under it, things to do on the chosen dates (what's on then, then the season's places) in a one-row
+   carousel. Then the plan: the options, and the button that has Zoya put the trip together. */
+const destName = ids => ids.map(id => CITIES[id].name).join(' & ');
 function datesHTML(m, i, chat, text) {
-  const dp = m.dates;
-  const row = ({ pl, name, when }) => {
+  const dp = m.dates, city = CITIES[dp.cities[0]], end = dp.end != null ? dp.end : dp.start + dp.nights;
+  const season = seasonOf(dpMiOf(dp.start)).name;
+  const tile = ({ pl, name, when }) => {
     const saved = tripOf(chat, pl.city).saved.has(pl.id);
-    return `<div class="loc-card">
-        <button class="loc-open" data-act="spot-modal" data-place="${pl.id}" data-city="${pl.city}">${ph(pl.img, pl.emoji)}<div><b>${esc(name)}</b><span>${when ? `<em>${when}</em> · ${pl.name}` : `📍 ${pl.area}`}</span></div></button>
+    return `<div class="loc-card dp-tile">
+        <button class="loc-open" data-act="spot-modal" data-place="${pl.id}" data-city="${pl.city}">${ph(pl.img, pl.emoji)}<div><b>${esc(name)}</b><span>${when ? `<em>${when}</em>` : pl.area}</span></div></button>
         ${saveBtnHTML(pl, saved)}
       </div>`;
   };
-  return `<div class="flights dp-wrap" data-dp="${i}">${text}
-    ${pickerHTML(dp, i, `<div class="dp-high">
-      <b class="dp-subhead">Activities you can do</b>
-      <div class="dp-spots ${dp.allSpots ? 'all' : ''}" id="dpSpots${i}">${dpActivities(dp.cities, dp.start, dp.end != null ? dp.end : dp.start + dp.nights).map(row).join('')}</div>
-      <button class="dp-more-link" data-act="dp-all-spots" data-msg="${i}" aria-expanded="${!!dp.allSpots}" aria-controls="dpSpots${i}">${dp.allSpots ? `Fewer activities${ic('keyboard_arrow_up')}` : `More activities${ic('keyboard_arrow_down')}`}</button>
-    </div>`)}
-  </div>`;
+  const lead = `<div class="dp-dest">
+      ${ph(city.img, city.flag, 'dp-dest-ph')}
+      <div class="dp-dest-text">
+        <b class="dp-dest-name">${destName(dp.cities)}</b>
+        <span class="dp-dest-meta">${dp.end != null ? plural(end - dp.start + 1, 'day') : `${plural(dp.nights + 1, 'day')} or so`}<i class="dot s3"></i>${season}</span>
+        <p>${CITY_PITCH[city.id].line}</p>
+        <button class="dp-more-link" data-act="dp-guide" data-msg="${i}" aria-haspopup="dialog">Why you’ll love ${dp.cities.length > 1 ? 'it' : city.name}${ic('chevron_right')}</button>
+      </div>
+    </div>
+    <div class="dp-high">
+      <div class="dp-high-top"><b class="dp-subhead" id="dpActs${i}">Activities you can do</b>
+        <span class="hb-nav">
+          <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="-1" aria-label="Earlier activities">${ic('chevron_left')}</button>
+          <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="1" aria-label="More activities">${ic('chevron_right')}</button>
+        </span>
+      </div>
+      <div class="dp-spots no-bar" role="list" aria-labelledby="dpActs${i}">${dpActivities(dp.cities, dp.start, end).map(tile).join('')}</div>
+    </div>`;
+  return `<div class="flights dp-wrap" data-dp="${i}">${text}${pickerHTML(dp, i, '', lead)}</div>`;
 }
 /* key is a chat message index, 'trip' for the trip's date modal, or 'shop' for the Booking page's open date field */
 const dpOf = key => (key === 'trip' ? state.dateModal.dp : key === 'shop' ? calOf(state.shop.cal) : activeChat().messages[+key].dates);
@@ -622,16 +639,27 @@ function setTripDates(dp) {
   if (state.page === 'chat') renderChatCol();   /* the trip's card in the chat shows its length */
   loadSheet(`Updating ${CITIES[t.cityId].name} to ${dpShort(t.start, tripEnd(t))}`);
 }
-/* See plan details, on the picker in the chat: the trip takes the picker's dates and its shell opens,
-   on the tab the request was about (flights, stays, or the overview) */
+/* See plan details, on the picker in the chat: the dates go in as your reply, Zoya thinks for a moment, then
+   sends the trip's card (one per city), the trip now on those dates. The card opens the trip's shell, on the
+   tab the request was about (flights, stays, or the overview). */
 const PLAN_TAB = { flights: 'Flights', hotels: 'Stays' };
-function openPlan(chat, dp) {
-  const days = Math.min(30, dp.end - dp.start + 1);
-  dp.cities.forEach(id => {
-    if (!chat.trips.includes(id)) chat.trips.push(id);
-    applyDates(tripOf(chat, id), dp.start, days);
-  });
-  openTrip(chat, dp.cities[0], PLAN_TAB[dp.then] || 'Overview', 'open');
+function planTrip(chat, dp) {
+  if (chat.messages.some(m => m.typing)) return;   /* one at a time */
+  const { start, end } = dp, days = Math.min(30, end - start + 1), name = destName(dp.cities);
+  chat.messages.push({ from: 'me', text: `Let’s go with ${dpShort(start, end)}` });
+  const thinking = { from: 'zoya', typing: true, thinking: `Putting your ${name} trip together` };
+  chat.messages.push(thinking);
+  refresh(chat);
+  setTimeout(() => {
+    const i = chat.messages.indexOf(thinking);
+    if (i < 0) return;
+    dp.cities.forEach(id => {
+      if (!chat.trips.includes(id)) chat.trips.push(id);
+      applyDates(tripOf(chat, id), start, days);
+    });
+    chat.messages[i] = { from: 'zoya', text: `Your ${name} trip is ready: ${plural(days, 'day')}, ${dpShort(start, end)}. Open it for the day-by-day plan, flights and stays.`, cards: dp.cities, planned: true, tab: PLAN_TAB[dp.then] };
+    refresh(chat);
+  }, 2200);
 }
 const tripEnd = trip => trip.start + trip.days - 1;
 const tripDates = trip => dpSpan(trip.start, tripEnd(trip));
@@ -1534,6 +1562,46 @@ function closeSpotModal() {
   if (back) back.focus();
 }
 
+/* "Why you'll love it", from the top of Zoya's date suggestions: her pitch for the place on the chosen
+   dates. Per city: a headline and a short editorial, what the season is like, what's on while you're there,
+   and the places not to miss. The footer plans the trip, as "See plan details" does. */
+function renderGuide() {
+  const el = $('#guideModal'), g = state.guide;
+  el.classList.toggle('open', !!g);
+  if (!g) { el.innerHTML = ''; return; }
+  const chat = activeChat(), dp = chat.messages[g.msg].dates, end = dp.end != null ? dp.end : dp.start + dp.nights;
+  const season = seasonOf(dpMiOf(dp.start)), acts = dpActivities(dp.cities, dp.start, end);
+  const cityHTML = id => {
+    const c = CITIES[id], pitch = CITY_PITCH[id], on = acts.filter(a => a.when && a.pl.city === id);
+    const picks = [...SEASON_GUIDE[id][season.id][1].map(placeById), ...c.places.filter(pl => !pl.extra)].filter((pl, k, all) => all.indexOf(pl) === k).slice(0, 4);
+    return `<article class="gd-city">
+        <span class="gd-eyebrow">${c.flag} ${c.name}, ${c.country}</span>
+        <h3>${pitch.head}</h3>
+        ${pitch.body.map(t => `<p>${t}</p>`).join('')}
+        <h4>${ic('calendar_today')}${season.name} in ${c.name}</h4>
+        <p>${SEASON_GUIDE[id][season.id][0]}</p>
+        ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span></li>`).join('')}</ul>` : ''}
+        <h4>${ic('bookmark')}Don’t miss</h4>
+        <div class="gd-picks">${picks.map(pl => `<div class="gd-pick">${ph(pl.img, pl.emoji)}<div><b>${pl.name}</b><span>${pl.area}<i class="dot s3"></i>${pl.time}</span><p>${pl.desc}</p></div></div>`).join('')}</div>
+      </article>`;
+  };
+  const city = CITIES[dp.cities[0]], days = end - dp.start + 1;
+  el.innerHTML = `<div class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="gdTitle">
+    <div class="gd-hero">${ph(city.img, city.flag)}<div class="gd-hero-text"><span>Zoya’s take</span><h2 id="gdTitle">Why you’ll love ${destName(dp.cities)}</h2><p>${plural(days, 'day')}${dp.end != null ? ` · ${dpRange(dp.start, dp.end)}` : ''} · ${season.name}</p></div></div>
+    <div class="gd-body">${dp.cities.map(cityHTML).join('')}</div>
+    <div class="sm-foot"><button class="btn lg secondary" data-act="guide-close">Close</button><button class="btn lg primary" data-act="guide-plan" ${dp.end != null ? '' : 'disabled'}>See plan details</button></div>
+    <button class="round-btn sm-close" data-act="guide-close" aria-label="Close">${ic('close')}</button>
+  </div>`;
+}
+function closeGuide() {
+  if (!state.guide) return;
+  const { msg } = state.guide;
+  state.guide = null;
+  renderGuide();
+  const back = document.querySelector(`[data-act="dp-guide"][data-msg="${msg}"]`);
+  if (back) back.focus();
+}
+
 const ACTIONS = {
   nav: d => go(d.page),
   'new-chat': () => { state.activeChatId = null; go('chat'); const i = $('#chatInput'); if (i) i.focus(); },
@@ -1607,7 +1675,7 @@ const ACTIONS = {
     const dp = dpOf(d.msg);
     if (dp.end == null) return;
     if (d.msg === 'trip') return setTripDates(dp);
-    openPlan(activeChat(), dp);
+    planTrip(activeChat(), dp);
   },
   /* Other (dates): unfold or fold the calendar. The calendar opens on the month of the chosen dates. */
   'dp-toggle': d => {
@@ -1623,7 +1691,13 @@ const ACTIONS = {
     const t = dpRoot(d.msg).querySelector('.dp-opts'), tile = t.firstElementChild;
     t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
-  'dp-all-spots': d => { const dp = dpOf(d.msg); dp.allSpots = !dp.allSpots; renderDates(d.msg, '.dp-more-link'); },
+  'dp-spots-scroll': d => {
+    const t = dpRoot(d.msg).querySelector('.dp-spots'), tile = t.firstElementChild;
+    t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
+  'dp-guide': (d, el) => { state.guide = { msg: +d.msg, from: el }; renderGuide(); $('#guideModal .sm-close').focus(); },
+  'guide-close': closeGuide,
+  'guide-plan': () => { const g = state.guide; closeGuide(); ACTIONS['dp-use']({ msg: String(g.msg) }); },
   'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },
   'trip-dates': (d, el) => openDateModal(el),
   'date-close': closeDateModal,
@@ -2252,6 +2326,7 @@ document.addEventListener('click', e => {
   if (state.gallery && e.target.id === 'lightbox') { state.gallery = null; renderGallery(); return; }
   if (state.spot && e.target.id === 'spotModal') { closeSpotModal(); return; }
   if (state.dateModal && e.target.id === 'dateModal') { closeDateModal(); return; }
+  if (state.guide && e.target.id === 'guideModal') { closeGuide(); return; }
   if (state.pop && !e.target.closest('#pop') && !(t && t.dataset.act === 'pop')) closePop();
   if (state.cartOpen && !e.target.closest('#cart') && !(t && ['cart', 'flight-select'].includes(t.dataset.act))) { state.cartOpen = false; renderCart(); }
   const was = state.page === 'shop' && { ...state.shop };
@@ -2317,6 +2392,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (state.gallery) { state.gallery = null; renderGallery(); }
   else if (state.dateModal) closeDateModal();
+  else if (state.guide) closeGuide();
   else if (state.spot) closeSpotModal();
   else if (state.pop) closePop();
   else if (state.cartOpen) { state.cartOpen = false; renderCart(); }
