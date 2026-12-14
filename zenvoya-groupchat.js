@@ -131,6 +131,49 @@ function tripCardHTML(city, chat, { selected = false, raised = false, when = fal
   </button>`;
 }
 
+/* The trip Zoya just built from a suggested plan. Drawn like the date card it came from (white, hairline,
+   16px corners) with a photo header, the dates, the total, what's in it and a day-by-day strip, then the
+   button that opens the trip. It arrives with a little ceremony the first time it's drawn. */
+function planCardHTML(city, chat, { selected = false, tab = '', fresh = false } = {}) {
+  const t = tripOf(chat, city.id), end = tripEnd(t), nights = t.days - 1, est = dpEstimate(city.id, t.start, end);
+  const season = seasonOf(dpMiOf(t.start)), acts = new Set(t.itin.flatMap(d => d.city === city.name ? d.slots.flatMap(s => s.acts.map(a => a.title)) : [])).size;
+  const open = `data-act="open-trip" data-city="${city.id}" data-chat="${chat.id}" ${tab ? `data-tab="${tab}"` : ''}`;
+  const people = t.members.map(personById).filter(Boolean);
+  const day = (d, i) => {
+    const away = d.city !== city.name, first = d.slots[0].acts[0];
+    const title = away ? (i === 0 ? `Fly to ${city.name}` : 'Fly home') : first.title;
+    return `<div class="pc-day" role="listitem" style="--i:${i}">
+      ${ph(away ? city.img : first.img, '', 'pc-day-ph', away ? `<span class="pc-day-ic">${ic(i === 0 ? 'flight_takeoff' : 'flight_land')}</span>` : '')}
+      <span class="pc-day-n">Day ${i + 1}<i class="dot s3"></i>${d.label.split(', ')[0]}</span>
+      <b>${esc(title)}</b>
+    </div>`;
+  };
+  return `<article class="dp plan-card ${selected ? 'on' : ''} ${fresh ? 'arrive' : ''}" aria-label="Your ${city.name} trip">
+    <button class="pc-hero" ${open} aria-label="Open your ${city.name} trip">
+      ${ph(city.img, city.flag, 'pc-hero-ph')}
+      <span class="pc-ready">${ic('auto_awesome')}Trip ready</span>
+      <span class="pc-hero-text"><span>${city.flag} ${city.country}</span><b>${city.name}</b></span>
+      ${people.length ? `<span class="pc-people">${[ME, ...people].slice(0, 4).map(x => avatarHTML(x, 28)).join('')}</span>` : ''}
+    </button>
+    <div class="pc-facts">
+      <span class="pc-when">
+        <span>${ic('calendar_today')}${dpShort(t.start, end)}</span><i class="dot s3"></i>
+        <span>${plural(t.days, 'day')}</span><i class="dot s3"></i>
+        <span>${ic(SEASON_ICON[season.id])}${season.name}</span>
+      </span>
+      <span class="pc-total"><span>Total per person</span><b>${money(est.total[0])}~</b></span>
+    </div>
+    <div class="pc-incl">
+      <span>${ic('flight')}<span><b>Round trip</b>JFK ⇄ ${city.code}</span></span>
+      <span>${ic('hotel')}<span><b>${plural(nights, 'night')}</b>from ${money(Math.round(est.stay[0] / nights))}~ a night</span></span>
+      <span>${ic('local_activity')}<span><b>${plural(acts, 'activity', 'activities')}</b>planned for you</span></span>
+    </div>
+    <div class="pc-days-head"><b>Day by day</b></div>
+    ${carHTML(`<div class="pc-days no-bar car-track" role="list" aria-label="Day by day">${t.itin.map(day).join('')}</div>`, 'days', 'sm')}
+    <button class="btn primary dp-cta pc-cta" ${open}>Open your trip${ic('arrow_forward')}</button>
+  </article>`;
+}
+
 /* Unfinished booking on the home page: the cart line (logo or photo, name, route, expiry under the route, price)
    as a card in a horizontal carousel. Opens the cart. */
 function homeBookingHTML(item) {
@@ -403,7 +446,9 @@ function msgHTML(m, i, chat) {
   if (m.choices) return i === chat.messages.length - 1 ? `<div class="flights">${text}<div class="chips">${m.choices.map(c => `<button class="chip" data-act="chip" data-text="${c}">${c}</button>`).join('')}</div></div>` : text;
   if (m.cards) {
     const p = chat.panel;
-    return text + m.cards.map(id => tripCardHTML(CITIES[id], chat, { raised: true, selected: !!p && p.type === 'trip' && p.cityId === id, when: m.planned, tab: m.tab })).join('');
+    const on = id => !!p && p.type === 'trip' && p.cityId === id;
+    if (m.planned) return `<div class="flights">${text}${m.cards.map(id => planCardHTML(CITIES[id], chat, { selected: on(id), tab: m.tab, fresh: Date.now() - m.at < 1500 })).join('')}</div>`;
+    return text + m.cards.map(id => tripCardHTML(CITIES[id], chat, { raised: true, selected: on(id) })).join('');
   }
   if (m.flights) {
     const city = CITIES[m.flights.dest], p = chat.panel;
@@ -508,11 +553,11 @@ function pickerHTML(dp, key, extra = '', lead = '') {
   const city = dp.cities[0], copy = DP_COPY[dp.mode], at = `data-msg="${key}"`, modal = key === 'trip';
   const ranged = dp.end != null, nights = ranged ? dp.end - dp.start : dp.nights, open = modal || dp.open;
   /* One set of dates: the dates beside their total, then the length (and why) beside the flight and stay parts */
-  const sumIn = (start, end, meta, h3, nightsToo = true) => {
+  const sumIn = (start, end, meta, h3, nightsToo = true, opt = false) => {
     const est = dpEstimate(city, start, end), n = end - start, per = Math.round(est.stay[0] / n);
     const dates = `${ic('calendar_today')}${dpRange(start, end)}`;
     return `${h3 ? `<h3 class="dp-dates" id="dpTitle${key}">${dates}</h3>` : `<span class="dp-dates">${dates}</span>`}
-      <span class="dp-total"><span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span></span>
+      <span class="dp-total">${opt ? `<span>Total per person</span><b>${money(est.total[0])}~</b>` : `<span>Total</span><b>${money(est.total[0])}~</b><span>/ person</span>`}</span>
       <span class="dp-meta">${nightsToo ? `<span>${plural(n, 'night')}</span><i class="dot s3"></i>` : ''}${meta}</span>
       <span class="dp-parts"><span>${ic('flight')}<span class="w">Flights </span>${money(est.fare)}</span><i class="dot s3"></i><span>${ic('hotel')}<span class="w">Stays </span>${money(per)}~ × ${n}<span class="w"> nights</span></span></span>`;
   };
@@ -526,8 +571,8 @@ function pickerHTML(dp, key, extra = '', lead = '') {
     const on = ranged ? opts.findIndex(o => o.start === dp.start && o.end === dp.end) : -1;
     /* Above each option's dates, why it's there; its length only where it differs from the first */
     const opt = (o, i) => `<button class="dp-sum dp-opt ${i === on ? 'on' : ''}" role="radio" aria-checked="${i === on}" data-act="dp-opt" ${at} data-s="${o.start}" data-e="${o.end}">${sumIn(o.start, o.end,
-      i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${plural(o.nights, 'night')}</span><i class="dot s3"></i><span>${money(Math.round(o.per))} a night</span>`, false, false)}</button>`;
-    const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>', false, dp.end - dp.start !== opts[0].nights) : startOnly()}</div>`;
+      i === 0 ? '<em>Lowest price</em>' : o.nights === opts[0].nights ? `<span>${money(o.cost - opts[0].cost)} more</span>` : `<span>${plural(o.nights, 'night')}</span><i class="dot s3"></i><span>${money(Math.round(o.per))} a night</span>`, false, false, true)}</button>`;
+    const mine = on >= 0 ? '' : `<div class="dp-sum dp-opt on" role="radio" aria-checked="true">${ranged ? sumIn(dp.start, dp.end, '<span>Your dates</span>', false, dp.end - dp.start !== opts[0].nights, true) : startOnly()}</div>`;
     top = `<div class="dp-high-top dp-plan-top">
         <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
         <span class="dp-tools">
@@ -572,7 +617,7 @@ function datesHTML(m, i, chat, text) {
       ${ph(city.img, city.flag, 'dp-dest-ph')}
       <div class="dp-dest-text">
         <div class="dp-dest-row"><b class="dp-dest-name">${destName(dp.cities)}</b>
-          <span class="dp-dest-meta"><span>${ic('calendar_today')}${dp.end != null ? plural(end - dp.start + 1, 'day') : `${plural(dp.nights + 1, 'day')} or so`}</span><span>${ic(SEASON_ICON[seasonOf(dpMiOf(dp.start)).id])}${season}</span></span></div>
+          <span class="dp-dest-meta"><span>${ic('calendar_today')}${dp.end != null ? plural(end - dp.start + 1, 'day') : `${plural(dp.nights + 1, 'day')} or so`}</span><i class="dot s3"></i><span>${ic(SEASON_ICON[seasonOf(dpMiOf(dp.start)).id])}${season}</span></span></div>
         <p>${CITY_PITCH[city.id].line}</p>
         <button class="dp-more-link" data-act="dp-guide" data-msg="${i}" aria-haspopup="dialog">Why you’ll love ${dp.cities.length > 1 ? 'it' : city.name}${ic('chevron_right')}</button>
       </div>
@@ -658,7 +703,7 @@ function planTrip(chat, dp) {
       if (!chat.trips.includes(id)) chat.trips.push(id);
       applyDates(tripOf(chat, id), start, days);
     });
-    chat.messages[i] = { from: 'zoya', text: `Your ${name} trip is ready: ${plural(days, 'day')}, ${dpShort(start, end)}. Open it for the day-by-day plan, flights and stays.`, cards: dp.cities, planned: true, tab: PLAN_TAB[dp.then] };
+    chat.messages[i] = { from: 'zoya', text: `Your ${name} trip is ready: ${plural(days, 'day')}, ${dpShort(start, end)}. Open it for the day-by-day plan, flights and stays.`, cards: dp.cities, planned: true, tab: PLAN_TAB[dp.then], at: Date.now() };
     refresh(chat);
   }, 2200);
 }
