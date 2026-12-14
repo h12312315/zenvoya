@@ -659,11 +659,9 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-dest-text .dp-more-link { margin-top: 4px; }
 
 /* Things to do on the chosen dates: one row of small tiles, with arrows */
-.dp-high { display: flex; align-items: center; gap: 12px; }
-.dp-high .dp-spots { flex: 1; min-width: 0; }
 .dp-high-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dp-subhead { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--z-ink); }
-.dp-spots { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: -2px 0 -6px -20px; padding: 2px 0 6px 20px; scroll-padding: 0 20px; }
+.dp-spots { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; margin: -2px -20px -6px; padding: 2px 20px 6px; scroll-padding: 0 20px; }
 .dp-tile { flex: none; width: 184px; display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border: 1px solid var(--z-line); border-radius: var(--z-r-10); background: var(--z-white); text-align: left; scroll-snap-align: start; }
 .dp-tile:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-tile > .ph { width: 34px; height: 34px; border-radius: var(--z-r-6); }
@@ -672,8 +670,14 @@ button.dp-opt:hover { border-color: rgba(108, 0, 246, 0.45); }
 .dp-tile b { font-size: 12px; font-weight: 600; line-height: 16px; color: var(--z-ink); }
 .dp-tile small { font-size: 11px; line-height: 14px; color: var(--z-muted); }
 .dp-tile em { font-style: normal; font-weight: 500; color: var(--z-purple); }
-.hb-nav.sm .hb-arrow { width: 26px; height: 26px; }
-.hb-nav.sm .hb-arrow .ms { font-size: 16px; }
+.car { position: relative; }
+.car-arrow { position: absolute; z-index: 3; top: 50%; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; display: grid; place-items: center; background: var(--z-white); border: 1px solid var(--z-line); box-shadow: var(--z-shadow-raised); color: var(--z-ink); transition: opacity 0.15s, transform 0.15s; }
+.car-arrow .ms { font-size: 20px; }
+.car-arrow:hover { transform: scale(1.06); }
+.car-arrow.l { left: -8px; } .car-arrow.r { right: -8px; }
+.car.sm .car-arrow { width: 28px; height: 28px; margin-top: -14px; }
+.car.sm .car-arrow .ms { font-size: 18px; }
+.car.at-start .car-arrow.l, .car.at-end .car-arrow.r { opacity: 0; pointer-events: none; }
 .dp-more-link { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--z-purple); }
 .dp-more-link .ms { font-size: 18px; }
 .dp-more-link:hover { text-decoration: underline; }
@@ -1233,14 +1237,44 @@ button.hotel-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .gd-city h4 { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--z-ink); }
 .gd-city h4 .ms { font-size: 18px; color: var(--z-purple); }
 .gd-on { display: flex; flex-direction: column; gap: 8px; list-style: none; }
-.gd-on li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 15px; line-height: 1.5; color: var(--z-ink); }
+.gd-on li button { width: 100%; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; padding: 6px 8px; margin: -6px -8px; border-radius: var(--z-r-8); text-align: left; font-size: 15px; line-height: 1.5; color: var(--z-ink); }
+.gd-on li button:hover { background: var(--z-bg); }
+.gd-on li .ms { margin-left: auto; align-self: center; font-size: 18px; color: var(--z-icon); }
 .gd-on em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--z-purple); }
-.gd-on li span { font-size: 13px; color: var(--z-muted); }
+.gd-on li button > span:not(.ms) { font-size: 13px; color: var(--z-muted); }
 .gd-picks { display: flex; flex-direction: column; gap: 16px; }
-.gd-pick { display: flex; gap: 14px; }
+.gd-pick { width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px; margin: -8px; border-radius: var(--z-r-12); text-align: left; box-sizing: content-box; }
+.gd-pick:hover { background: var(--z-bg); }
+.gd-pick > div { flex: 1; min-width: 0; }
+.gd-pick > .ms { flex: none; font-size: 20px; color: var(--z-icon); }
 .gd-pick > .ph { width: 88px; height: 88px; flex: none; border-radius: var(--z-r-12); }
 .gd-pick b { font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--z-ink); }
 .gd-pick span { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--z-muted); }
 .gd-pick p { margin-top: 4px; font-size: 14px; line-height: 1.5; }
 .guide-modal .sm-foot { justify-content: flex-end; }
 .guide-modal .sm-foot .btn { flex: none; min-width: 120px; }
+
+/* The guide's costs: one person on these dates, then the seasons side by side */
+.gd-cost { display: flex; flex-direction: column; border: 1px solid var(--z-line); border-radius: var(--z-r-12); }
+.gd-cost-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; font-size: 14px; color: var(--z-ink); }
+.gd-cost-row + .gd-cost-row { border-top: 1px solid var(--z-line); }
+.gd-cost-row span { display: flex; align-items: center; gap: 8px; color: var(--z-muted); }
+.gd-cost-row span .ms { font-size: 18px; color: var(--z-icon); }
+.gd-cost-row b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gd-cost-row.total { background: var(--z-purple-50); border-radius: 0 0 var(--z-r-12) var(--z-r-12); }
+.gd-cost-row.total span { color: var(--z-ink); font-weight: 600; }
+.gd-cost-row.total b { font-size: 16px; font-weight: 700; }
+.gd-sub { margin-top: 6px; font-size: 13px !important; color: var(--z-muted) !important; }
+.gd-seasons { display: flex; flex-direction: column; gap: 8px; }
+.gd-season { display: grid; grid-template-columns: 64px minmax(0, 1fr) 72px 150px; align-items: center; gap: 12px; font-size: 14px; color: var(--z-ink); }
+.gd-sn { font-weight: 500; }
+.gd-bar { height: 8px; border-radius: 4px; background: var(--z-bg); overflow: hidden; }
+.gd-bar i { display: block; height: 100%; border-radius: 4px; background: var(--z-gray-400); }
+.gd-season.on .gd-bar i { background: var(--z-purple); }
+.gd-season.on .gd-sn { font-weight: 700; }
+.gd-season b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.gd-tags { display: flex; gap: 6px; }
+.label.red { background: var(--z-tag-red-bg); color: var(--z-tag-red-fg); }
+.gd-note { font-size: 14px !important; color: var(--z-muted) !important; }
+.sm-back { position: absolute; left: 12px; top: 12px; z-index: 2; }
+@media (max-width: 640px) { .gd-season { grid-template-columns: 56px minmax(0, 1fr) 64px; } .gd-tags { display: none; } }

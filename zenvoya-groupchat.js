@@ -531,20 +531,31 @@ function pickerHTML(dp, key, extra = '', lead = '') {
         <b class="dp-head" id="dpTitle${key}">Suggested plan</b>
         <span class="dp-tools">
           <button class="btn outline dp-toggle" data-act="dp-toggle" ${at} aria-expanded="${open}" aria-controls="dpCal${key}">Other dates${ic(open ? 'keyboard_arrow_up' : 'keyboard_arrow_down')}</button>
-          <span class="hb-nav">
-            <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="-1" aria-label="Earlier options">${ic('chevron_left')}</button>
-            <button class="hb-arrow" data-act="dp-scroll" ${at} data-d="1" aria-label="More options">${ic('chevron_right')}</button>
-          </span>
         </span>
         ${cal}
       </div>
-      <div class="dp-opts no-bar" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>`;
+      ${carHTML(`<div class="dp-opts no-bar car-track" role="radiogroup" aria-labelledby="dpTitle${key}">${mine}${opts.map(opt).join('')}</div>`, 'options')}`;
   }
   const cta = modal ? '' : `<button class="btn primary lg block dp-cta" data-act="dp-use" ${at} ${ranged ? '' : 'disabled'}>${ranged ? 'Build this plan' : copy.next}</button>`;
   return `<section class="dp ${open ? 'open' : ''}" aria-labelledby="dpTitle${key}">
       ${lead}<div class="dp-pick">${top}${extra}${modal ? cal : ''}${cta}</div>
     </section>`;
 }
+/* A one-row carousel with arrows floating over its ends. An arrow shows only while there is more that way. */
+const carHTML = (track, what, size = '') => `<div class="car ${size} at-start">
+    ${track}
+    <button class="car-arrow l" data-act="car" data-d="-1" aria-label="Earlier ${what}" tabindex="-1">${ic('chevron_left')}</button>
+    <button class="car-arrow r" data-act="car" data-d="1" aria-label="More ${what}" tabindex="-1">${ic('chevron_right')}</button>
+  </div>`;
+function syncCar(car) {
+  const t = car.querySelector('.car-track');
+  if (!t) return;
+  car.classList.toggle('at-start', t.scrollLeft <= 2);
+  car.classList.toggle('at-end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 2);
+}
+const syncCars = (root = document) => root.querySelectorAll('.car').forEach(syncCar);
+document.addEventListener('scroll', e => { const car = e.target.closest && e.target.closest('.car'); if (car && e.target.classList.contains('car-track')) syncCar(car); }, true);
+addEventListener('resize', () => syncCars());
 /* In the chat: Zoya's line, then one card. At the top, the destination: a squircle photo, its name, how long
    the chosen dates are, Zoya's one-line pitch, and "Why you'll love it" for the longer pitch in a modal.
    Under it, things to do on the chosen dates (what's on then, then the season's places) in a one-row
@@ -564,13 +575,7 @@ function datesHTML(m, i, chat, text) {
         <button class="dp-more-link" data-act="dp-guide" data-msg="${i}" aria-haspopup="dialog">Why you’ll love ${dp.cities.length > 1 ? 'it' : city.name}${ic('chevron_right')}</button>
       </div>
     </div>
-    <div class="dp-high">
-      <div class="dp-spots no-bar" role="list" aria-label="Activities you can do on these dates">${dpActivities(dp.cities, dp.start, end).map(tile).join('')}</div>
-      <span class="hb-nav sm">
-        <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="-1" aria-label="Earlier activities">${ic('chevron_left')}</button>
-        <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="1" aria-label="More activities">${ic('chevron_right')}</button>
-      </span>
-    </div></div>`;
+    ${carHTML(`<div class="dp-spots no-bar car-track" role="list" aria-label="Activities you can do on these dates">${dpActivities(dp.cities, dp.start, end).map(tile).join('')}</div>`, 'activities', 'sm')}</div>`;
   return `<div class="flights dp-wrap" data-dp="${i}">${text}${pickerHTML(dp, i, '', lead)}</div>`;
 }
 /* key is a chat message index, 'trip' for the trip's date modal, or 'shop' for the Booking page's open date field */
@@ -592,6 +597,7 @@ function renderDates(key, focus) {
       const on = opts.querySelector('.dp-opt.on');
       if (on && (on.offsetLeft < opts.scrollLeft || on.offsetLeft + on.offsetWidth > opts.scrollLeft + opts.clientWidth)) opts.scrollLeft = on.offsetLeft - parseFloat(getComputedStyle(opts).paddingLeft);
     }
+    syncCars(dpRoot(key));
   }
   const f = focus && dpRoot(key).querySelector(focus);
   if (f) f.focus();
@@ -688,6 +694,7 @@ function renderChatCol() {
   }
   $('#chatHead').innerHTML = chatHeadHTML(chat);
   $('#msgsIn').innerHTML = chat.messages.map((m, i) => msgHTML(m, i, chat)).join('');
+  syncCars($('#msgsIn'));
   const sig = chat.messages.length + ':' + (chat.messages[chat.messages.length - 1].typing ? 't' : 'd');
   if (col.dataset.count !== sig) { col.dataset.count = sig; const box = $('#msgs'); box.scrollTop = box.scrollHeight; }
 }
@@ -1539,6 +1546,7 @@ function renderSpotModal() {
     </div>
     <div class="sm-map" id="smMap" role="img" aria-label="Map showing ${esc(pl.name)} in ${pl.area}, ${city.name}"></div>
     <button class="round-btn sm-close" data-act="spot-close" aria-label="Close">${ic('close')}</button>
+    ${s.back ? `<button class="round-btn sm-back" data-act="spot-back" aria-label="Back to Why you’ll love ${destName(activeChat().messages[s.back.msg].dates.cities)}">${ic('chevron_left')}</button>` : ''}
   </div>`;
   if (typeof maplibregl === 'undefined') return;
   spotMap = new maplibregl.Map({ container: 'smMap', style: MAP_STYLE, center: pl.ll, zoom: 14.5, attributionControl: { compact: true } });
@@ -1548,8 +1556,9 @@ function renderSpotModal() {
 }
 function closeSpotModal() {
   if (!state.spot) return;
-  const from = state.spot.from;
+  const from = state.spot.from, guide = state.spot.back;
   state.spot = null;
+  if (guide) { renderSpotModal(); const link = $(`[data-act="dp-guide"][data-msg="${guide.msg}"]`); if (link) link.focus(); return; }
   renderSpotModal();
   const back = from && document.contains(from) ? from : document.querySelector(`#msgsIn .loc-open[data-place="${from && from.dataset.place}"]`);
   if (back) back.focus();
@@ -1564,6 +1573,30 @@ function renderGuide() {
   if (!g) { el.innerHTML = ''; return; }
   const chat = activeChat(), dp = chat.messages[g.msg].dates, end = dp.end != null ? dp.end : dp.start + dp.nights;
   const season = seasonOf(dpMiOf(dp.start)), acts = dpActivities(dp.cities, dp.start, end);
+  const nights = end - dp.start;
+  /* What it costs: one person on these dates (flights, the stay, and days out), then each season side by side */
+  const costHTML = id => {
+    const c = CITIES[id], days = nights + 1, costs = seasonCosts(id, nights), max = Math.max(...costs.map(x => x.avg)), min = Math.min(...costs.map(x => x.avg));
+    const width = v => Math.round(35 + 65 * (v - min) / Math.max(1, max - min));   /* bars from the cheapest, so the gaps show */
+    const cheap = costs.reduce((a, b) => (b.avg < a.avg ? b : a)), dear = costs.reduce((a, b) => (b.avg > a.avg ? b : a));
+    const est = dpEstimate(id, dp.start, end), spend = Math.round(DAILY_SPEND[id] * days / 10) * 10;
+    const row = (icon, label, value, cls = '') => `<div class="gd-cost-row ${cls}"><span>${icon ? ic(icon) : ''}${label}</span><b>${value}</b></div>`;
+    return `<h4>${ic('attach_money')}What it costs</h4>
+      <div class="gd-cost">
+        ${row('flight', 'Round-trip flights from New York', money(est.fare))}
+        ${row('hotel', `Stay, ${plural(nights, 'night')}`, range(est.stay))}
+        ${row('local_activity', `Food, getting around and tickets, ${plural(days, 'day')}`, `~${money(spend)}`)}
+        ${row('', 'Estimated total, per person', range([est.total[0] + spend, est.total[1] + spend]), 'total')}
+      </div>
+      <p class="gd-sub">Flights and a ${nights}-night stay by season, for a typical start date</p>
+      <div class="gd-seasons">${costs.map(x => `<div class="gd-season ${x.s.id === season.id ? 'on' : ''}">
+          <span class="gd-sn">${x.s.name}</span>
+          <span class="gd-bar"><i style="width:${width(x.avg)}%"></i></span>
+          <b>${money(x.avg)}~</b>
+          <span class="gd-tags">${x === cheap ? '<span class="label green">Cheapest</span>' : x === dear ? '<span class="label red">Priciest</span>' : ''}${x.s.id === season.id ? '<span class="label blue">Your dates</span>' : ''}</span>
+        </div>`).join('')}</div>
+      <p class="gd-note">${cheap.s.name} is the cheapest time for ${c.name}, about ${money(dear.avg - cheap.avg)} less than ${dear.s.name.toLowerCase()}, with the best dates from ${money(cheap.low)}~.${season.id === cheap.s.id ? ' Your dates are in it.' : season.id === dear.s.id ? ` Your dates fall in the priciest season; the calendar’s “Other dates” shows cheaper ones.` : ''}</p>`;
+  };
   const cityHTML = id => {
     const c = CITIES[id], pitch = CITY_PITCH[id], on = acts.filter(a => a.when && a.pl.city === id);
     const picks = [...SEASON_GUIDE[id][season.id][1].map(placeById), ...c.places.filter(pl => !pl.extra)].filter((pl, k, all) => all.indexOf(pl) === k).slice(0, 4);
@@ -1573,9 +1606,10 @@ function renderGuide() {
         ${pitch.body.map(t => `<p>${t}</p>`).join('')}
         <h4>${ic('calendar_today')}${season.name} in ${c.name}</h4>
         <p>${SEASON_GUIDE[id][season.id][0]}</p>
-        ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span></li>`).join('')}</ul>` : ''}
+        ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><button data-act="guide-spot" data-place="${a.pl.id}" data-city="${id}"><em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span>${ic('chevron_right')}</button></li>`).join('')}</ul>` : ''}
+        ${costHTML(id)}
         <h4>${ic('bookmark')}Don’t miss</h4>
-        <div class="gd-picks">${picks.map(pl => `<div class="gd-pick">${ph(pl.img, pl.emoji)}<div><b>${pl.name}</b><span>${pl.area}<i class="dot s3"></i>${pl.time}</span><p>${pl.desc}</p></div></div>`).join('')}</div>
+        <div class="gd-picks">${picks.map(pl => `<button class="gd-pick" data-act="guide-spot" data-place="${pl.id}" data-city="${id}">${ph(pl.img, pl.emoji)}<div><b>${pl.name}</b><span>${pl.area}<i class="dot s3"></i>${pl.time}</span><p>${pl.desc}</p></div>${ic('chevron_right')}</button>`).join('')}</div>
       </article>`;
   };
   const city = CITIES[dp.cities[0]], days = end - dp.start + 1;
@@ -1680,16 +1714,30 @@ const ACTIONS = {
   },
   /* Places carousel: move by two tiles */
   /* Options carousel: move by two cards */
-  'dp-scroll': d => {
-    const t = dpRoot(d.msg).querySelector('.dp-opts'), tile = t.firstElementChild;
-    t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  },
-  'dp-spots-scroll': d => {
-    const t = dpRoot(d.msg).querySelector('.dp-spots'), tile = t.firstElementChild;
-    t.scrollBy({ left: +d.d * 3 * (tile.offsetWidth + 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  /* A carousel's floating arrow: about two-thirds of a view along */
+  car: (d, el) => {
+    const t = el.closest('.car').querySelector('.car-track');
+    t.scrollBy({ left: +d.d * Math.max(120, t.clientWidth * 0.7), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
   'dp-guide': (d, el) => { state.guide = { msg: +d.msg, from: el }; renderGuide(); $('#guideModal .sm-close').focus(); },
   'guide-close': closeGuide,
+  /* A place in the guide opens its detail, with a back button to the guide (where it was scrolled to) */
+  'guide-spot': d => {
+    const g = state.guide, body = $('#guideModal .gd-body');
+    g.scroll = body ? body.scrollTop : 0;
+    state.guide = null; renderGuide();
+    state.spot = { id: d.place, city: d.city, back: g };
+    renderSpotModal();
+    $('#spotModal .sm-back').focus();
+  },
+  'spot-back': () => {
+    const g = state.spot.back, id = state.spot.id;
+    state.spot = null; renderSpotModal();
+    state.guide = g; renderGuide();
+    $('#guideModal .gd-body').scrollTop = g.scroll;
+    const b = $(`#guideModal [data-act="guide-spot"][data-place="${id}"]`);
+    if (b) b.focus({ preventScroll: true });
+  },
   'guide-plan': () => { const g = state.guide; closeGuide(); ACTIONS['dp-use']({ msg: String(g.msg) }); },
   'dp-show': d => { const dp = dpOf(d.msg); dp.show[d.k] = !dp.show[d.k]; renderDates(d.msg, `[data-k="${d.k}"]`); },
   'trip-dates': (d, el) => openDateModal(el),
@@ -2386,7 +2434,7 @@ document.addEventListener('keydown', e => {
   if (state.gallery) { state.gallery = null; renderGallery(); }
   else if (state.dateModal) closeDateModal();
   else if (state.guide) closeGuide();
-  else if (state.spot) closeSpotModal();
+  else if (state.spot) state.spot.back ? ACTIONS['spot-back']() : closeSpotModal();
   else if (state.pop) closePop();
   else if (state.cartOpen) { state.cartOpen = false; renderCart(); }
   else {   /* an open calendar dropdown in the chat */

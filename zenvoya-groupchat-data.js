@@ -653,3 +653,15 @@ const CITY_PITCH = {
     body: ['Reykjavik is small, colorful and the perfect base for some of the wildest landscapes in Europe. The Golden Circle, with its geysers and the thundering Gullfoss falls, is an easy day out.',
       'Come back to geothermal pools, Nordic food and, in the dark months, a real chance of the northern lights over the city.'] },
 };
+
+/* What a day there costs one person beyond flights and the stay: food, getting around, tickets. Rough. */
+const DAILY_SPEND = { tokyo: 85, kyoto: 80, paris: 95, rome: 85, barcelona: 80, lisbon: 65, santorini: 105, reykjavik: 125 };
+/* Each season's flights-and-stay total for a trip of `nights`, over its months in the picker's window: the
+   average start date, and the lowest */
+function seasonCosts(cityId, nights) {
+  return SEASONS.map(s => {
+    const totals = [];
+    for (let mi = DP_FIRST; mi <= DP_LAST; mi++) if (s.months.includes(mi % 12)) totals.push(...dpTotals(cityId, mi, nights).map(x => x.total));
+    return { s, avg: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length / 10) * 10, low: Math.min(...totals) };
+  });
+}
