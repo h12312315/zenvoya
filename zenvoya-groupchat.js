@@ -1617,7 +1617,7 @@ function closeSpotModal() {
 function renderGuide() {
   const el = $('#guideModal'), g = state.guide;
   el.classList.toggle('open', !!g);
-  if (!g) { el.innerHTML = ''; return; }
+  if (!g) { dropGuideMap(); el.innerHTML = ''; return; }
   const chat = activeChat(), dp = chat.messages[g.msg].dates, end = dp.end != null ? dp.end : dp.start + dp.nights;
   const season = seasonOf(dpMiOf(dp.start)), acts = dpActivities(dp.cities, dp.start, end);
   const nights = end - dp.start;
@@ -1644,29 +1644,86 @@ function renderGuide() {
         </div>`).join('')}</div>
       <p class="gd-note">${cheap.s.name} is the cheapest time for ${c.name}, about ${money(dear.avg - cheap.avg)} less than ${dear.s.name.toLowerCase()}, with the best dates from ${money(cheap.low)}~.${season.id === cheap.s.id ? ' Your dates are in it.' : season.id === dear.s.id ? ` Your dates fall in the priciest season; the calendar’s “Other dates” shows cheaper ones.` : ''}</p>`;
   };
+  /* Each city's places, numbered in the order the write-up mentions them; the map shows the same numbers */
+  const spots = {};
   const cityHTML = id => {
     const c = CITIES[id], pitch = CITY_PITCH[id], on = acts.filter(a => a.when && a.pl.city === id);
     const picks = [...SEASON_GUIDE[id][season.id][1].map(placeById), ...c.places.filter(pl => !pl.extra)].filter((pl, k, all) => all.indexOf(pl) === k).slice(0, 4);
-    return `<article class="gd-city">
+    const list = spots[id] = [...new Set([...on.map(a => a.pl), ...picks])];
+    const n = pl => `<span class="gd-n" aria-hidden="true">${list.indexOf(pl) + 1}</span>`;
+    return `<article class="gd-city" data-city="${id}">
         <span class="gd-eyebrow">${c.flag} ${c.name}, ${c.country}</span>
         <h3>${pitch.head}</h3>
         ${pitch.body.map(t => `<p>${t}</p>`).join('')}
         <h4>${ic('calendar_today')}${season.name} in ${c.name}</h4>
         <p>${SEASON_GUIDE[id][season.id][0]}</p>
-        ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><button data-act="guide-spot" data-place="${a.pl.id}" data-city="${id}"><em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span>${ic('chevron_right')}</button></li>`).join('')}</ul>` : ''}
+        ${on.length ? `<h4>${ic('star')}On while you’re there</h4><ul class="gd-on">${on.map(a => `<li><button data-act="guide-spot" data-place="${a.pl.id}" data-city="${id}">${n(a.pl)}<em>${a.when}</em>${esc(a.name)}<span>${a.pl.name}</span>${ic('chevron_right')}</button></li>`).join('')}</ul>` : ''}
         ${costHTML(id)}
         <h4>${ic('bookmark')}Don’t miss</h4>
-        <div class="gd-picks">${picks.map(pl => `<button class="gd-pick" data-act="guide-spot" data-place="${pl.id}" data-city="${id}">${ph(pl.img, pl.emoji)}<div><b>${pl.name}</b><span>${pl.area}<i class="dot s3"></i>${pl.time}</span><p>${pl.desc}</p></div>${ic('chevron_right')}</button>`).join('')}</div>
+        <div class="gd-picks">${picks.map(pl => `<button class="gd-pick" data-act="guide-spot" data-place="${pl.id}" data-city="${id}">${ph(pl.img, pl.emoji, '', n(pl))}<div><b>${pl.name}</b><span>${pl.area}<i class="dot s3"></i>${pl.time}</span><p>${pl.desc}</p></div>${ic('chevron_right')}</button>`).join('')}</div>
       </article>`;
   };
   const city = CITIES[dp.cities[0]], days = end - dp.start + 1;
+  const body = dp.cities.map(cityHTML).join('');
   el.innerHTML = `<div class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="gdTitle">
-    <div class="gd-hero">${ph(city.img, city.flag)}<div class="gd-hero-text"><span>Zoya’s take</span><h2 id="gdTitle">Why you’ll love ${destName(dp.cities)}</h2><p>${plural(days, 'day')}${dp.end != null ? ` · ${dpRange(dp.start, dp.end)}` : ''} · ${season.name}</p></div></div>
-    <div class="gd-body">${dp.cities.map(cityHTML).join('')}</div>
-    <div class="sm-foot"><button class="btn lg secondary" data-act="guide-close">Close</button><button class="btn lg primary" data-act="guide-plan" ${dp.end != null ? '' : 'disabled'}>Build this plan</button></div>
+    <div class="gd-main">
+      <div class="gd-hero">${ph(city.img, city.flag)}<div class="gd-hero-text"><span>Zoya’s take</span><h2 id="gdTitle">Why you’ll love ${destName(dp.cities)}</h2><p>${plural(days, 'day')}${dp.end != null ? ` · ${dpRange(dp.start, dp.end)}` : ''} · ${season.name}</p></div></div>
+      <div class="gd-body">${body}</div>
+      <div class="sm-foot"><button class="btn lg secondary" data-act="guide-close">Close</button><button class="btn lg primary" data-act="guide-plan" ${dp.end != null ? '' : 'disabled'}>Build this plan</button></div>
+    </div>
+    <div class="gd-map" id="gdMap" role="img" aria-label="Map of the places in this guide, numbered as in the text"></div>
     <button class="round-btn sm-close" data-act="guide-close" aria-label="Close">${ic('close')}</button>
   </div>`;
+  mountGuideMap(spots, dp.cities);
 }
+
+/* The guide's map: its places as numbered pins. It shows the city being read (as the text scrolls past a
+   city, the map moves to it); pointing at a place in the text lights its pin and the other way round, and a
+   pin opens the place like its line in the text does. */
+let guideMap = null, guidePins = new Map(), guideCity = null, guideSpots = {};
+function dropGuideMap() { if (guideMap) { guideMap.remove(); guideMap = null; } }
+function mountGuideMap(spots, cities) {
+  dropGuideMap();
+  guidePins = new Map(); guideCity = null; guideSpots = spots;
+  const box = document.getElementById('gdMap');
+  if (typeof maplibregl === 'undefined' || !box || getComputedStyle(box).display === 'none') return;
+  guideMap = new maplibregl.Map({ container: 'gdMap', style: MAP_STYLE, center: spots[cities[0]][0].ll, zoom: 12, attributionControl: { compact: true } });
+  guideMap.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+  cities.forEach(id => spots[id].forEach((pl, k) => {
+    const pin = document.createElement('button');
+    pin.className = 'pin num'; pin.textContent = k + 1;
+    Object.assign(pin.dataset, { act: 'guide-spot', place: pl.id, city: id, name: pl.name });
+    pin.setAttribute('aria-label', `${k + 1}. ${pl.name}`);
+    new maplibregl.Marker({ element: pin }).setLngLat(pl.ll).addTo(guideMap);
+    guidePins.set(pl.id, pin);
+  }));
+  showGuideCity(cities[0], false);
+  const body = document.querySelector('#guideModal .gd-body');
+  body.addEventListener('scroll', () => {
+    const line = body.getBoundingClientRect().top + body.clientHeight * 0.4;
+    const arts = [...body.querySelectorAll('.gd-city')];
+    const art = arts.filter(a => a.getBoundingClientRect().top <= line).pop() || arts[0];
+    showGuideCity(art.dataset.city, true);
+  }, { passive: true });
+}
+function showGuideCity(id, animate) {
+  if (!guideMap || guideCity === id) return;
+  guideCity = id;
+  const b = new maplibregl.LngLatBounds();
+  guideSpots[id].forEach(pl => b.extend(pl.ll));
+  guideMap.fitBounds(b, { padding: { top: 72, bottom: 56, left: 56, right: 120 }, maxZoom: 14.5, duration: animate && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 900 : 0 });
+}
+/* Text and pin light up together */
+function guideHover(e, on) {
+  if (!state.guide || !e.target.closest) return;
+  const t = e.target.closest('#guideModal [data-act="guide-spot"]');
+  if (!t) return;
+  const id = t.dataset.place, pin = guidePins.get(id);
+  if (pin) pin.classList.toggle('on', on);
+  document.querySelectorAll(`#guideModal .gd-body [data-place="${id}"]`).forEach(x => x.classList.toggle('hl', on));
+}
+document.addEventListener('mouseover', e => guideHover(e, true));
+document.addEventListener('mouseout', e => guideHover(e, false));
 function closeGuide() {
   if (!state.guide) return;
   const { msg } = state.guide;

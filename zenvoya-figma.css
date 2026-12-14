@@ -1228,7 +1228,7 @@ button.hotel-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 .trip-card-body > span { display: flex; align-items: center; gap: 6px; }
 
 /* "Why you'll love it": Zoya's pitch for the place */
-.guide-modal { position: relative; width: min(680px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--z-white); border-radius: var(--z-r-20); overflow: hidden; box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
+.guide-modal { position: relative; width: min(1180px, 100%); height: min(780px, 100%); display: flex; background: var(--z-white); border-radius: var(--z-r-20); overflow: hidden; box-shadow: 0 24px 48px rgba(0, 0, 0, 0.30); }
 .gd-hero { position: relative; flex: none; height: 220px; }
 .gd-hero > .ph { width: 100%; height: 100%; }
 .gd-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.62)); }
@@ -1338,3 +1338,21 @@ button.hotel-item:hover { border-color: rgba(108, 0, 246, 0.45); }
 @keyframes pc-pop { from { opacity: 0; transform: scale(0.6); } }
 @keyframes pc-shine { to { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) { .plan-card.arrive, .plan-card.arrive * , .plan-card.arrive .pc-ready::after { animation: none !important; } }
+
+/* The guide beside its map: the write-up on the left, its numbered places on the right */
+.gd-main { flex: 0 0 600px; min-width: 0; display: flex; flex-direction: column; }
+.gd-map { flex: 1; min-width: 0; position: relative; background: #e8eef2; border-left: 1px solid var(--z-line); }
+.guide-modal .gd-body span.gd-n { flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--z-ink); color: #fff; font-size: 12px; font-weight: 700; line-height: 1; font-style: normal; align-self: center; }
+.gd-pick > .ph { position: relative; }
+.gd-pick > .ph .gd-n { position: absolute; top: 6px; left: 6px; box-shadow: 0 0 0 2px #fff; }
+.gd-pick.hl, .gd-on li button.hl { background: var(--z-bg); }
+.pin.num { width: 30px; height: 30px; background: var(--z-ink); font-size: 13px; font-weight: 700; color: #fff; font-family: inherit; transition: transform 0.15s, background 0.15s; }
+.pin.num.on { background: var(--z-purple); color: #fff; transform: scale(1.18); }
+.pin.num::after { content: attr(data-name); position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: var(--z-r-6); background: var(--z-white); color: var(--z-ink); font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--z-shadow-pin); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.pin.num:hover::after, .pin.num.on::after { opacity: 1; }
+.pin.num:hover { z-index: 3; }
+@media (max-width: 960px) {
+  .guide-modal { width: min(680px, 100%); }
+  .gd-main { flex: 1; }
+  .gd-map { display: none; }
+}
