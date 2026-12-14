@@ -553,13 +553,8 @@ const destName = ids => ids.map(id => CITIES[id].name).join(' & ');
 function datesHTML(m, i, chat, text) {
   const dp = m.dates, city = CITIES[dp.cities[0]], end = dp.end != null ? dp.end : dp.start + dp.nights;
   const season = seasonOf(dpMiOf(dp.start)).name;
-  const tile = ({ pl, name, when }) => {
-    const saved = tripOf(chat, pl.city).saved.has(pl.id);
-    return `<div class="loc-card dp-tile">
-        <button class="loc-open" data-act="spot-modal" data-place="${pl.id}" data-city="${pl.city}">${ph(pl.img, pl.emoji)}<div><b>${esc(name)}</b><span>${when ? `<em>${when}</em>` : pl.area}</span></div></button>
-        ${saveBtnHTML(pl, saved)}
-      </div>`;
-  };
+  /* small chips, so the plan below stays the main thing; the place's modal has Save */
+  const tile = ({ pl, name, when }) => `<button class="dp-tile" role="listitem" data-act="spot-modal" data-place="${pl.id}" data-city="${pl.city}">${ph(pl.img, pl.emoji)}<span><b>${esc(name)}</b><small>${when ? `<em>${when}</em>` : pl.area}</small></span></button>`;
   const lead = `<div class="dp-dest">
       ${ph(city.img, city.flag, 'dp-dest-ph')}
       <div class="dp-dest-text">
@@ -571,7 +566,7 @@ function datesHTML(m, i, chat, text) {
     </div>
     <div class="dp-high">
       <div class="dp-high-top"><b class="dp-subhead" id="dpActs${i}">Activities you can do</b>
-        <span class="hb-nav">
+        <span class="hb-nav sm">
           <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="-1" aria-label="Earlier activities">${ic('chevron_left')}</button>
           <button class="hb-arrow" data-act="dp-spots-scroll" data-msg="${i}" data-d="1" aria-label="More activities">${ic('chevron_right')}</button>
         </span>
@@ -1693,7 +1688,7 @@ const ACTIONS = {
   },
   'dp-spots-scroll': d => {
     const t = dpRoot(d.msg).querySelector('.dp-spots'), tile = t.firstElementChild;
-    t.scrollBy({ left: +d.d * 2 * (tile.offsetWidth + 12), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    t.scrollBy({ left: +d.d * 3 * (tile.offsetWidth + 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   },
   'dp-guide': (d, el) => { state.guide = { msg: +d.msg, from: el }; renderGuide(); $('#guideModal .sm-close').focus(); },
   'guide-close': closeGuide,
